@@ -1,0 +1,5 @@
+﻿cell,age_group,area,claims,policy_years,young,urban,log_t,rate_per_100
+"trẻ, đô thị",young,urban,64,400,1,1,5.991464547107982,16.0
+"trẻ, nông thôn",young,rural,24,200,1,0,5.298317366548036,12.0
+"lớn tuổi, đô thị",older,urban,90,1200,0,1,7.090076835776092,7.5
+"lớn tuổi, nông thôn",older,rural,40,800,0,0,6.684611727667927,5.0
