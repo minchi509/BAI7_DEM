@@ -1,0 +1,1447 @@
+%% ============================================================================
+%% AS3179 Mô hình thống kê - Bài 7: GLM cho dữ liệu đếm
+%% Dữ liệu (ii): yêu cầu bồi thường bảo hiểm; dữ liệu (iii): số khiếu nại mô phỏng
+%% Biên dịch bằng XeLaTeX. Hình đặt trong thư mục figures/ (đổi bằng lệnh \HinhDem).
+%% Các khối nội dung được đánh dấu bằng chú thích "Mục 4.x" để ghép vào báo cáo chung;
+%% khối "Preamble" chứa các gói và định nghĩa cần thêm vào preamble của tệp chung.
+%% ============================================================================
+\documentclass[12pt,a4paper]{article}
+
+%% ------------------------- Preamble ------------------------------------------
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T5]{fontenc}
+  \usepackage[utf8]{inputenc}
+\else
+  \usepackage{fontspec}            % Latin Modern mặc định có đủ dấu tiếng Việt
+\fi
+\IfFileExists{vietnamese.ldf}
+  {\usepackage[vietnamese]{babel}}
+  {\usepackage{babel}\babelprovide[import,main]{vietnamese}}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,array,multirow}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{needspace}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=1pt,topsep=3pt}
+\emergencystretch=3em
+
+\providecommand{\HinhDem}{../outputs/figures}
+%% Cột có độ rộng cố định cho các bảng kiểm chứng (căn trái / căn giữa)
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\definecolor{kcblue}{HTML}{1B64BE}
+\definecolor{kcgray}{HTML}{666666}
+\definecolor{kcbg}{HTML}{F7F7F7}
+\definecolor{kcstr}{HTML}{9C4A12}
+%% Tiêu đề cho 6 phần của mỗi nội dung kiểm chứng (đứng riêng một dòng, đoạn sau không thụt lề)
+\makeatletter
+\providecommand{\KCphan}[1]{\par\if@nobreak\else\needspace{5\baselineskip}\medskip\fi\noindent{\bfseries #1}\par\nobreak\smallskip\@afterindentfalse\@afterheading}
+\makeatother
+\lstdefinestyle{kcpy}{
+  language=Python, basicstyle=\ttfamily\footnotesize, columns=fullflexible,
+  keepspaces=true, keywordstyle=\color{kcblue}, commentstyle=\color{kcgray}\itshape,
+  stringstyle=\color{kcstr}, showstringspaces=false, breaklines=true,
+  frame=single, rulecolor=\color{kcgray!45}, backgroundcolor=\color{kcbg},
+  framesep=3pt, xleftmargin=16pt, xrightmargin=3pt, aboveskip=6pt, belowskip=6pt,
+  numbers=left, numberstyle=\tiny\color{kcgray}, numbersep=7pt,
+  upquote=true, escapeinside={<@}{@>}
+}
+%% listings không xử lý đúng chữ có dấu; các từ tiếng Việt trong mã được thoát qua <@...@>
+\providecommand{\KCc}[1]{{\color{kcgray}\itshape #1}}   % trong chú thích
+\providecommand{\KCs}[1]{{\color{kcstr}#1}}             % trong chuỗi
+\providecommand{\KCn}[1]{#1}
+%% ------------------------- Hết preamble -------------------------------------
+
+\title{\textbf{Bài 7. Mô hình tuyến tính tổng quát cho dữ liệu đếm}\\[2pt]
+\large Hồi quy Poisson với số hạng bù, quá phân tán, tựa Poisson và nhị thức âm}
+\author{AS3179 Mô hình thống kê, học kỳ 1 năm học 2026--2027}
+\date{}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+%% ============================================================================
+%% Mục 4.3: Mô tả và xử lý dữ liệu (ii), (iii)
+%% ============================================================================
+\section{Mô tả và xử lý dữ liệu}
+\label{dem:sec:43}
+
+Bài 7 có ba bộ dữ liệu, đánh số (i), (ii), (iii). Phần này trình bày hai bộ dữ liệu đếm (ii) và (iii); bộ (i) (dữ liệu Challenger,
+đáp ứng nhị phân) thuộc phần hồi quy logistic. Hai bộ dữ liệu được chọn để bổ sung cho nhau: (ii) là dữ liệu đã gộp theo ô, có mức
+phơi nhiễm khác nhau giữa các ô; (iii) là dữ liệu mô phỏng theo từng đơn vị, biết trước cơ chế sinh nên so được ước lượng với giá
+trị thật.
+
+\needspace{9\baselineskip}
+\subsection{Dữ liệu (ii): yêu cầu bồi thường bảo hiểm}
+\label{dem:sec:data2}
+
+\KCphan{Nguồn và nội dung}
+Bộ dữ liệu minh họa về yêu cầu bồi thường bảo hiểm của tài xế, do giảng viên cung cấp trong bài giảng Bài 7 của học phần
+\cite{dem:bg7}. Một danh mục hợp đồng được gộp thành $2\times2$ ô theo nhóm tuổi tài xế (trẻ, lớn tuổi) và khu vực (đô thị, nông
+thôn). Toàn bộ số liệu gốc được chép lại ở Bảng~\ref{dem:tab:data2}.
+
+\KCphan{Đơn vị quan sát và biến}
+Mỗi quan sát là một ô, tức một tổ hợp nhóm tuổi và khu vực ($n=4$). Các biến gồm:
+\begin{itemize}
+\item $y_i$: số yêu cầu bồi thường của ô (biến đáp ứng).
+\item $t_i$: mức phơi nhiễm (exposure), đo bằng số năm-hợp đồng, tức tổng thời gian được bảo hiểm tính theo năm; một hợp đồng có
+hiệu lực trong một năm là một năm-hợp đồng.
+\item \texttt{young}: biến chỉ báo, bằng 1 nếu tài xế trẻ và bằng 0 nếu lớn tuổi.
+\item \texttt{urban}: biến chỉ báo, bằng 1 nếu ở đô thị và bằng 0 nếu ở nông thôn.
+\end{itemize}
+Đại lượng cần mô hình hóa là tỷ suất $\lambda_i=\mu_i/t_i$, tức số yêu cầu kỳ vọng trên một năm-hợp đồng, với $\mu_i=E(Y_i)$.
+
+\KCphan{Tiền xử lý}
+Dữ liệu đầy đủ, không có giá trị thiếu nên không cần làm sạch. Các bước xử lý:
+\begin{enumerate}
+\item Mã hóa hai biến chỉ báo \texttt{young}, \texttt{urban}; nhóm cơ sở (nhóm dùng để so sánh) là lớn tuổi ở nông thôn.
+\item Tạo số hạng bù (offset) $\log t_i$.
+\item Tính tỷ suất trên 100 năm-hợp đồng, $100\,y_i/t_i$.
+\end{enumerate}
+Bản gốc và bản đã xử lý (thêm các cột \texttt{young}, \texttt{urban}, \texttt{log\_t}, \texttt{rate\_per\_100} từ bước 1--3) được
+lưu thành hai tệp dữ liệu riêng (Mục~\ref{dem:sec:data-sources}).
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Dữ liệu (ii). Cột $100\,y/t$ là số yêu cầu trên 100 năm-hợp đồng; cột cuối là phần trăm của tổng 2600 năm-hợp đồng.}
+\label{dem:tab:data2}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Ô (tuổi, khu vực) & $y$ & $t$ (năm-hợp đồng) & $100\,y/t$ & tỷ trọng phơi nhiễm\\
+\midrule
+trẻ, đô thị & 64 & 400 & 16.0 & 15.4\%\\
+trẻ, nông thôn & 24 & 200 & 12.0 & 7.7\%\\
+lớn tuổi, đô thị & 90 & 1200 & 7.5 & 46.2\%\\
+lớn tuổi, nông thôn & 40 & 800 & 5.0 & 30.8\%\\
+\midrule
+Tổng & 218 & 2600 & 8.38 & 100\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\KCphan{Phân tích khám phá}
+\begin{itemize}
+\item \textbf{Tỷ số thô:} tỷ số tỷ suất thô (chưa hiệu chỉnh theo biến còn lại) của nhóm trẻ so với nhóm lớn tuổi là
+$(88/600)/(130/2000)=2.256$; của đô thị so với nông thôn là $(154/1600)/(64/1000)=1.504$.
+\item \textbf{Hai yếu tố đan xen:} hai tỷ số trên chưa tách được ảnh hưởng của nhau: ở nhóm trẻ,
+66.7\% số năm-hợp đồng thuộc đô thị, so với 60.0\% ở nhóm lớn
+tuổi, nên một phần chênh lệch theo tuổi thực ra là chênh lệch theo khu vực. Vì vậy cần mô hình có cả hai biến.
+\item \textbf{Dạng của hiệu ứng:} trên thang log, tỷ suất của hai nhóm tuổi tạo thành hai đường gần song song
+(Hình~\ref{dem:fig:A1}), gợi ý hiệu ứng của tuổi như nhau ở hai khu vực, tức không có tương tác.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.62\linewidth]{\HinhDem/hinh1_ty_suat_bao_hiem.pdf}
+\caption{Dữ liệu (ii): tỷ suất quan sát (điểm, kèm khoảng tin cậy 95\% chính xác cho số đếm Poisson theo phương pháp Garwood, chia cho $t$) và tỷ suất khớp của
+mô hình Poisson (đường); trục đứng theo thang log.}
+\label{dem:fig:A1}
+\end{figure}
+
+\needspace{9\baselineskip}
+\subsection{Dữ liệu (iii): số khiếu nại tuần mô phỏng}
+\label{dem:sec:data3}
+
+\KCphan{Nguồn và nội dung}
+Bộ dữ liệu mô phỏng theo thiết kế trong bài giảng Bài 7 \cite{dem:bg7}: số khiếu nại trong một tuần của 200 cửa hàng. Dữ liệu
+được sinh bằng \texttt{numpy} với hạt giống 7 theo cơ chế ở dưới; mã sinh dữ liệu nằm trong tệp mã nguồn
+(Mục~\ref{dem:sec:data-sources}), nên ai cũng tạo lại được đúng bộ dữ liệu này.
+
+\KCphan{Đơn vị quan sát và biến}
+Mỗi quan sát là một cửa hàng ($n=200$). Các biến gồm:
+\begin{itemize}
+\item $y_i$: số khiếu nại của cửa hàng trong tuần (biến đáp ứng).
+\item $x_i\in[-1,1]$: quy mô cửa hàng đã được đưa về thang từ $-1$ (nhỏ nhất) đến 1 (lớn nhất).
+\end{itemize}
+Mọi cửa hàng cùng được quan sát một tuần nên không cần số hạng bù.
+
+\KCphan{Cơ chế sinh dữ liệu}
+Với mỗi cửa hàng $i$:
+\begin{enumerate}
+\item Sinh quy mô $x_i$ từ phân phối đều trên $[-1,1]$ và tính kỳ vọng thật $\mu_i=e^{1.5+0.6x_i}$.
+\item Sinh tỷ suất riêng (mức khiếu nại riêng) $\Lambda_i$ của cửa hàng, không quan sát được, từ phân phối Gamma với tham số dạng 2 và tham số tỷ lệ
+$\mu_i/2$, nên $E\Lambda_i=\mu_i$.
+\item Sinh số khiếu nại quan sát $Y_i\mid\Lambda_i\sim\mathrm{Poisson}(\Lambda_i)$.
+\end{enumerate}
+Do đó $Y_i$ có phân phối nhị thức âm với $\kappa=2$ và $\mathrm{Var}\,Y_i=\mu_i+\mu_i^2/2$ (Mục~\ref{dem:sec:B1}). Vì biết giá trị
+thật ($\beta_0=1.5$, $\beta_1=0.6$, $\kappa=2$), có thể so trực tiếp ước lượng với giá trị thật.
+
+\KCphan{Tiền xử lý}
+Dữ liệu sinh ra đầy đủ, không có giá trị thiếu nên không cần làm sạch; chỉ tạo ma trận thiết kế gồm một cột hằng số 1 và cột $x$.
+Giá trị thật $\mu_i$ và $\Lambda_i$ được lưu ở một tệp riêng để đối chiếu, không dùng khi khớp mô hình.
+
+\KCphan{Phân tích khám phá}
+\begin{itemize}
+\item \textbf{Thống kê mô tả:} $\bar y=3.945$, phương sai mẫu $16.22$;
+25 cửa hàng ($12.5\%$) không có khiếu nại; lớn nhất 25.
+\item \textbf{Dấu hiệu quá phân tán:} phương sai mẫu gấp 4.1 lần trung bình. Nếu dữ liệu là Poisson thì
+tỷ số này chỉ khoảng 1.56 (lớn hơn 1 vì kỳ vọng thay đổi theo $x$, nên phương sai chung còn gồm phần biến động của kỳ vọng giữa các cửa hàng). Phương sai lớn
+hơn nhiều so với Poisson cho phép gợi ý quá phân tán (overdispersion).
+\item \textbf{Mức khiếu nại chung của mẫu:} tổng mức khiếu nại thật của 200 cửa hàng chỉ bằng
+$\sum_i\Lambda_i/\sum_i\mu_i=0.832$ lần tổng kỳ vọng. Theo cơ chế sinh dữ liệu, tỷ số này có kỳ
+vọng 1 và độ lệch chuẩn $\sqrt{\sum_i\mu_i^2/\kappa}\big/\sum_i\mu_i=0.053$, nên mẫu này thấp
+hơn bình thường khoảng 3.2 độ lệch chuẩn. Điều này làm hệ
+số chặn ước lượng thấp hơn giá trị thật (Mục~\ref{dem:sec:B6}).
+\end{itemize}
+
+%% ============================================================================
+%% Mục 4.4: Kiểm chứng trên dữ liệu (ii) và (iii)
+%% ============================================================================
+\section{Kiểm chứng trên dữ liệu (ii): yêu cầu bồi thường bảo hiểm}
+\label{dem:sec:44A}
+
+Mô hình chính của phần này là
+\begin{equation}\label{dem:eq:main}
+Y_i\sim\mathrm{Poisson}(\mu_i),\qquad \log\mu_i=\log t_i+\beta_0+\beta_1\,\mathrm{young}_i+\beta_2\,\mathrm{urban}_i .
+\end{equation}
+Các thuật toán được tự cài đặt bằng \texttt{numpy}/\texttt{scipy} theo đúng công thức lý thuyết. Ở mỗi nội dung, phần mã lệnh
+trích nguyên văn đoạn mã cốt lõi từ tệp \texttt{bai7\_count\_models.py}; số ở lề trái là số dòng của đoạn mã đó trong tệp,
+nên có thể tìm đúng chỗ trong tệp trên GitHub. Phần đọc dữ liệu, vẽ hình và lưu bảng nằm trong tệp đầy đủ
+(Mục~\ref{dem:sec:data-sources}). Trong các bảng kiểm chứng, ``Đạt'' nghĩa là kết quả
+tính được khớp với lý thuyết trong phạm vi sai số làm tròn hoặc sai số mô phỏng.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Phân phối Poisson thuộc họ phân tán mũ}
+\label{dem:sec:A0}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+Mô hình tuyến tính tổng quát (generalized linear model, GLM) dùng các phân phối thuộc họ phân tán mũ \cite{dem:bg7}: biến ngẫu
+nhiên $Y$ có hàm khối xác suất (hoặc mật độ) dạng
+\begin{equation}\label{dem:eq:expfam}
+f(y;\theta,\phi)=\exp\Big\{\frac{y\theta-b(\theta)}{a(\phi)}+c(y,\phi)\Big\},
+\end{equation}
+trong đó $\theta$ là tham số tự nhiên, $\phi>0$ là tham số phân tán, $a(\phi)=\phi/w$ với trọng số đã biết $w>0$ (ở đây $w=1$).
+Khi đó
+\begin{equation}\label{dem:eq:meanvar}
+E(Y)=\mu=b'(\theta),\qquad \mathrm{Var}(Y)=a(\phi)\,b''(\theta)=\frac{\phi}{w}\,V(\mu),
+\end{equation}
+với hàm phương sai $V(\mu)=b''\big((b')^{-1}(\mu)\big)$ biểu diễn $b''$ theo kỳ vọng.
+\begin{itemize}
+\item \textbf{Poisson là họ mũ:} hàm khối Poisson viết lại được theo dạng \eqref{dem:eq:expfam}:
+$e^{-\mu}\mu^y/y!=\exp\{y\log\mu-\mu-\log y!\}$, tức $\theta=\log\mu$, $b(\theta)=e^\theta$, $a(\phi)=1$ và $c(y)=-\log y!$.
+\item \textbf{Kỳ vọng và phương sai:} từ \eqref{dem:eq:meanvar}, $b'(\theta)=b''(\theta)=e^\theta=\mu$, nên $E(Y)=\mathrm{Var}(Y)=\mu$:
+hàm phương sai là $V(\mu)=\mu$ và tham số phân tán $\phi=1$ đã biết.
+\item \textbf{Liên kết chính tắc:} liên kết $g=(b')^{-1}$, khi đó $\theta_i=\eta_i$, gọi là liên kết chính tắc (canonical link); với
+Poisson, $g(\mu)=\log\mu$, tức liên kết log.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Chọn các mức kỳ vọng:} lấy bốn mức kỳ vọng bằng số đếm của bốn ô, $\mu=64,24,90,40$, và đặt $\theta=\log\mu$.
+\item \textbf{So hàm khối:} tính hàm khối theo dạng họ mũ trên lưới $y=0,1,\dots,399$ và so với hàm khối Poisson của
+\texttt{scipy}.
+\item \textbf{Tính $b'$, $b''$ bằng sai phân hữu hạn:} xấp xỉ đạo hàm từ giá trị của $b$ tại các điểm rất gần nhau (bước
+$10^{-4}$) rồi so với $\mu$.
+\item \textbf{Tính kỳ vọng và phương sai từ hàm khối:} lấy tổng trực tiếp $\sum_y y f(y)$ và $\sum_y\{y-E(Y)\}^2f(y)$ rồi so với
+$\mu$ (với $\mu\le90$, xác suất $Y\ge400$ nhỏ không đáng kể nên tổng đến 399 là đủ).
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=387]
+# <@\KCc{Họ}@> <@\KCc{mũ}@>: f(y) = exp{y*theta - b(theta) + c(y)}
+# Poisson: theta = log mu, b(theta) = exp(theta), c(y) = -log y!
+mu_ef = y_ins                                  # 4 <@\KCc{mức}@> <@\KCc{kỳ}@> <@\KCc{vọng}@>: <@\KCc{số}@> <@\KCc{đếm}@> <@\KCc{của}@> 4 <@\KCc{ô}@>
+theta = np.log(mu_ef)                          # tham <@\KCc{số}@> <@\KCc{tự}@> <@\KCc{nhiên}@>
+yg = np.arange(0, 400)[:, None]
+pmf_ef = np.exp(yg * theta - np.exp(theta) - special.gammaln(yg + 1))
+h = 1e-4                                       # <@\KCc{bước}@> sai <@\KCc{phân}@>
+b1 = (np.exp(theta + h) - np.exp(theta - h)) / (2 * h)                     # b'
+b2 = (np.exp(theta + h) - 2 * np.exp(theta) + np.exp(theta - h)) / h ** 2  # b''
+mean_pmf = (yg * pmf_ef).sum(0)                       # E(Y) <@\KCc{tính}@> <@\KCc{từ}@> <@\KCc{hàm}@> <@\KCc{khối}@>
+var_pmf = ((yg - mean_pmf) ** 2 * pmf_ef).sum(0)      # Var(Y) <@\KCc{tính}@> <@\KCc{từ}@> <@\KCc{hàm}@> <@\KCc{khối}@>
+\end{lstlisting}
+
+\KCphan{Kết quả}
+Sai lệch lớn nhất trên bốn mức kỳ vọng:
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{6.6cm}C{3cm}C{1.8cm}C{1.6cm}@{}}
+\toprule
+Đại lượng so sánh & Sai lệch lớn nhất & Lý thuyết & Đánh giá\\
+\midrule
+hàm khối dạng họ mũ so với hàm khối Poisson & $1.4\times 10^{-15}$ & 0 & Đạt\\
+$b'(\theta)$ so với $\mu$ (sai lệch tương đối) & $1.7\times 10^{-9}$ & 0 & Đạt\\
+$b''(\theta)$ so với $\mu$ (sai lệch tương đối) & $6.1\times 10^{-9}$ & 0 & Đạt\\
+$E(Y)$ tính từ hàm khối so với $\mu$ & $7.2\times 10^{-13}$ & 0 & Đạt\\
+$\mathrm{Var}(Y)$ tính từ hàm khối so với $\mu$ & $6.8\times 10^{-13}$ & 0 & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Một hàm quyết định cả kỳ vọng lẫn phương sai:} chỉ một hàm $b(\theta)=e^\theta$ cho cả $E(Y)$ lẫn $\mathrm{Var}(Y)$: khi
+đã chọn Poisson thì phương sai bằng kỳ vọng và $\phi=1$ đã biết. Đây là giả thiết được kiểm tra ở Mục~\ref{dem:sec:A5} cho dữ liệu
+(ii) và bị bác bỏ ở Mục~\ref{dem:sec:B2} cho dữ liệu (iii).
+\item \textbf{Hệ quả của liên kết chính tắc:} vì liên kết log là liên kết chính tắc, hàm điểm có dạng đơn giản $X^\top(y-\mu)$, dẫn
+tới tính chất tổng biên ở Mục~\ref{dem:sec:A2}.
+\item \textbf{Độ lớn sai lệch:} sai lệch của hàm khối, kỳ vọng và phương sai ở mức $10^{-12}$ trở xuống là sai số làm tròn của số
+thực dấu phẩy động; sai lệch của $b'$, $b''$ cỡ $10^{-9}$ là sai số của phép sai phân hữu hạn.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Kết quả khớp lý thuyết: hàm khối Poisson đúng là một hàm khối họ mũ, và $b'(\theta)=b''(\theta)=\mu$. Không có khác biệt cần giải
+thích ngoài sai số tính toán.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Hồi quy Poisson với số hạng bù và tỷ số tỷ suất}
+\label{dem:sec:A1}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+Một GLM gồm ba thành phần \cite{dem:nw72}: thành phần ngẫu nhiên thuộc họ phân tán mũ (ở đây là Poisson, Mục~\ref{dem:sec:A0}),
+bộ dự báo tuyến tính $\eta_i=x_i^\top\beta$ với $x_i\in\mathbb R^{p+1}$ (phần tử đầu bằng 1; khi có số hạng bù thì
+$\eta_i=\log t_i+x_i^\top\beta$), và hàm liên kết $g$ thỏa $g(\mu_i)=\eta_i$.
+\begin{itemize}
+\item \textbf{Hồi quy Poisson với mức phơi nhiễm:} các số đếm độc lập $Y_i$, quan sát với mức phơi nhiễm $t_i>0$, tuân theo
+\begin{equation}\label{dem:eq:rate}
+\begin{gathered}
+Y_i\mid x_i\sim\mathrm{Poisson}(\mu_i),\qquad \mu_i=t_i\lambda_i,\qquad \log\lambda_i=x_i^\top\beta,\\
+\text{hay}\qquad \log\mu_i=\log t_i+x_i^\top\beta .
+\end{gathered}
+\end{equation}
+$\lambda_i$ là tỷ suất trên một đơn vị phơi nhiễm; $\log t_i$ là số hạng bù (offset), có hệ số cố định bằng 1.
+\item \textbf{Tỷ số tỷ suất:} tăng $x_j$ một đơn vị (giữ các biến khác cố định) thì tỷ suất nhân với $e^{\beta_j}$, gọi là tỷ số tỷ
+suất (rate ratio, RR).
+\item \textbf{Suy luận mẫu lớn:} ước lượng hợp lý cực đại (maximum likelihood estimate, MLE) thỏa
+$\hat\beta\approx N\big(\beta,\ \phi(X^\top\hat WX)^{-1}\big)$, với Poisson $\phi=1$ và $\hat W=\mathrm{diag}(\hat\mu_i)$. Kiểm định
+Wald dùng $z_j=\hat\beta_j/\mathrm{se}(\hat\beta_j)$; khoảng tin cậy (KTC) là $\hat\beta_j\pm z_{1-\alpha/2}\,\mathrm{se}(\hat\beta_j)$, lấy mũ
+hai đầu mút để được KTC của RR. Với kỳ vọng $\mu_0=g^{-1}(\eta_0)$, KTC được lập cho $\eta_0$ trên thang liên kết rồi ánh xạ ngược bằng
+$g^{-1}$.
+\item \textbf{KTC dựa trên hàm hợp lý hồ sơ (profile likelihood):} là tập các giá trị $\beta_j$ làm độ lệch tăng không quá
+$\chi^2_{1;0.95}=3.84$ so với giá trị nhỏ nhất, khi các hệ số còn lại được ước lượng lại; KTC này không dựa vào xấp xỉ bậc hai
+của log-hàm hợp lý.
+\item \textbf{Thuật toán:} MLE được tìm bằng bình phương tối thiểu có trọng số lặp (iteratively reweighted least squares, IRLS), chính
+là phương pháp chấm điểm Fisher (Fisher scoring) $\beta^{\text{new}}=\beta+I(\beta)^{-1}U(\beta)$:
+\begin{equation}\label{dem:eq:irls}
+\beta^{\text{new}}=(X^\top WX)^{-1}X^\top Wz,\qquad z_i=\eta_i+(y_i-\mu_i)\,g'(\mu_i),
+\end{equation}
+trong đó $W$, $\eta$, $\mu$ tính tại $\beta$ hiện thời; $z$ gọi là đáp ứng làm việc (working response), và khi có số hạng bù
+$o_i=\log t_i$ thì dùng $z-o$. Với Poisson và liên kết log: $g'(\mu)=1/\mu$ và $W=\mathrm{diag}(\mu_i)$. Vì liên kết log là chính
+tắc nên chấm điểm Fisher trùng với Newton--Raphson.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Khớp mô hình:} khớp \eqref{dem:eq:main} bằng IRLS theo \eqref{dem:eq:irls}, khởi tạo $\mu^{(0)}=y+0.1$ (như hàm
+\texttt{glm()} của R), dừng khi độ lệch thay đổi tương đối nhỏ hơn $10^{-8}$.
+\item \textbf{Sai số chuẩn:} tính sai số chuẩn (standard error, SE) từ $(X^\top\mathrm{diag}(\hat\mu)X)^{-1}$, giá trị $p$ của kiểm định Wald và
+KTC Wald 95\% của RR.
+\item \textbf{KTC hồ sơ:} tính KTC hồ sơ 95\% của RR bằng cách tìm hai giá trị $\beta_j$ làm độ lệch hồ sơ tăng đúng 3.84.
+\item \textbf{Dự báo:} tính số yêu cầu kỳ vọng cho 50 năm-hợp đồng thuộc nhóm trẻ, nông thôn, kèm KTC 95\% lập trên thang log.
+\item \textbf{Đối chiếu:} so với các giá trị tham chiếu trong bài giảng \cite{dem:bg7}.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=137]
+def irls_poisson(y, X, offset=None, mu_start=None, tol=1e-8, max_iter=100):
+    """IRLS = <@\KCs{chấm}@> <@\KCs{điểm}@> Fisher cho GLM Poisson, <@\KCs{liên}@> <@\KCs{kết}@> log.
+    <@\KCn{Với}@> V(mu) = mu, g'(mu) = 1/mu:  W = diag(mu),  z = eta - o + (y - mu)/mu."""
+    y = np.asarray(y, float)
+    o = np.zeros(len(y)) if offset is None else np.asarray(offset, float)
+    mu = y + 0.1 if mu_start is None else np.asarray(mu_start, float)  # <@\KCc{như}@> glm()
+    eta = np.log(mu)
+    dev_old = np.inf
+    for it in range(1, max_iter + 1):
+        W = mu                                   # <@\KCc{trọng}@> <@\KCc{số}@> IRLS
+        z = (eta - o) + (y - mu) / mu            # <@\KCc{đáp}@> <@\KCc{ứng}@> <@\KCc{làm}@> <@\KCc{việc}@>, <@\KCc{đã}@> <@\KCc{trừ}@> log t
+        XtW = X.T * W
+        beta = np.linalg.solve(XtW @ X, XtW @ z)  # beta = (X'WX)^{-1} X'Wz
+        eta = o + X @ beta
+        mu = np.exp(eta)
+        dev = poisson_deviance(y, mu)
+        if abs(dev - dev_old) / (abs(dev) + 0.1) < tol:   # <@\KCc{tiêu}@> <@\KCc{chí}@> <@\KCc{dừng}@> <@\KCc{của}@> glm()
+            break
+        dev_old = dev
+    return beta, mu, it
+\end{lstlisting}
+\begin{lstlisting}[style=kcpy,firstnumber=409]
+fit_ins = fit_poisson(y_ins, X_main, offset=o_ins, names=names_main)
+tab_ins = coef_table(fit_ins)                 # beta, SE, z, p, RR, KTC Wald 95%
+prof = [profile_ci_poisson(y_ins, X_main, o_ins, j) for j in range(3)]
+tab_ins["RR_prof_lo"] = np.exp([c[0] for c in prof])
+tab_ins["RR_prof_hi"] = np.exp([c[1] for c in prof])
+\end{lstlisting}
+
+\KCphan{Kết quả}
+IRLS hội tụ sau 3 vòng. Ước lượng và các KTC ở Bảng~\ref{dem:tab:A1}.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Hồi quy Poisson có số hạng bù cho dữ liệu (ii)}
+\label{dem:tab:A1}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrccc@{}}
+\toprule
+ & $\hat\beta$ & SE & $p$ & RR & KTC Wald 95\% & KTC hồ sơ 95\%\\
+\midrule
+hệ số chặn & $-2.965$ & 0.134 & $5.7\times 10^{-108}$ & 0.0516 & (0.0396; 0.0671) & (0.0392; 0.0665)\\
+trẻ & 0.791 & 0.138 & $1.1\times 10^{-8}$ & 2.206 & (1.682; 2.893) & (1.677; 2.887)\\
+đô thị & 0.361 & 0.149 & 0.0155 & 1.434 & (1.071; 1.921) & (1.077; 1.933)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Đối chiếu với giá trị tham chiếu trong bài giảng \cite{dem:bg7}:
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{5.0cm}C{4.4cm}C{3.6cm}C{1.6cm}@{}}
+\toprule
+Đại lượng & Tính được & Bài giảng & Đánh giá\\
+\midrule
+$\hat\beta_0$; $\hat\beta_1$ (trẻ); $\hat\beta_2$ (đô thị) & $-2.965$; 0.791; 0.361 & $-2.965$; 0.791; 0.361 & Đạt\\
+RR của tuổi; RR của khu vực & 2.21; 1.43 & 2.21; 1.43 & Đạt\\
+dự báo cho 50 năm-hợp đồng (trẻ, nông thôn) & 5.69, KTC (4.21; 7.68) & 5.69 & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Nhóm cơ sở:} tỷ suất của nhóm lớn tuổi, nông thôn là $e^{\hat\beta_0}$, tức 5.16 yêu cầu
+trên 100 năm-hợp đồng.
+\item \textbf{Hiệu ứng tuổi và khu vực:} ở cùng khu vực, tài xế trẻ có tỷ suất gấp 2.21 lần (cao hơn khoảng
+121\%); ở cùng nhóm tuổi, đô thị gấp 1.43 lần.
+\item \textbf{Hiệu ứng nhân với nhau:} vì mô hình cộng trên thang log nên trên thang tỷ suất các hiệu ứng nhân với nhau: nhóm trẻ,
+đô thị gấp $2.21\times1.43=3.16$ lần nhóm cơ sở.
+\item \textbf{So với tỷ số thô:} RR đã hiệu chỉnh nhỏ hơn tỷ số thô ở Mục~\ref{dem:sec:data2}
+(2.21 so với 2.26 cho tuổi), vì một phần chênh lệch theo tuổi thực chất là chênh lệch
+theo khu vực.
+\item \textbf{Hai loại KTC:} KTC Wald và KTC hồ sơ gần như trùng nhau do số đếm lớn, nên xấp xỉ chuẩn của $\hat\beta$ đáng tin ở
+đây. KTC của dự báo không đối xứng quanh $\hat\mu_0$ và luôn dương vì được lập trên thang log.
+\item \textbf{Giới hạn diễn giải:} đây là quan hệ liên hệ thống kê, chưa phải quan hệ nhân quả, vì dữ liệu không có các yếu tố như
+loại xe hay quãng đường lái.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Kết quả phù hợp với lý thuyết và trùng với giá trị tham chiếu: các hiệu ứng nhân với nhau trên thang tỷ suất, IRLS hội tụ nhanh,
+và xấp xỉ chuẩn của $\hat\beta$ được xác nhận vì KTC Wald gần như trùng KTC hồ sơ.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Tính chất của ước lượng hợp lý cực đại}
+\label{dem:sec:A2}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+Trong mô hình \eqref{dem:eq:rate}, với $\eta_i=\log t_i+x_i^\top\beta$ và $\mu=(\mu_1,\dots,\mu_n)^\top$:
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{Hàm hợp lý, hàm điểm và ma trận đạo hàm bậc hai:}
+\begin{equation}\label{dem:eq:score}
+\begin{gathered}
+\ell(\beta)=\sum_i\{y_i\eta_i-e^{\eta_i}-\log y_i!\},\\
+U(\beta)=\frac{\partial\ell}{\partial\beta}=X^\top(y-\mu),\qquad
+\frac{\partial^2\ell}{\partial\beta\,\partial\beta^\top}=-X^\top\mathrm{diag}(\mu)X .
+\end{gathered}
+\end{equation}
+Ma trận đạo hàm bậc hai (Hessian) không phụ thuộc $y$, nên $\ell$ là hàm lõm (lõm nghiêm ngặt nếu $\operatorname{rank}X=p+1$) và
+thông tin quan sát (observed information) trùng với thông tin kỳ vọng (Fisher information) $I(\beta)=X^\top\mathrm{diag}(\mu)X$.
+\item \textbf{Tổng biên (marginal totals):} nếu MLE hữu hạn tồn tại và một cột của $X$ là biến chỉ báo của nhóm $G$ (với hệ số
+chặn, $G$ là toàn bộ đơn vị) thì hàng tương ứng của $U(\hat\beta)=0$ cho $\sum_{i\in G}\hat\mu_i=\sum_{i\in G}y_i$. Vì vậy khi có hệ
+số chặn, tổng các phần dư thô $y_i-\hat\mu_i$ bằng 0.
+\item \textbf{Nghiệm dạng đóng:} với hệ số chặn và một biến dự báo nhị phân, gọi $Y_g>0$, $T_g>0$ là tổng số đếm và tổng mức phơi
+nhiễm trong nhóm $g\in\{0,1\}$. Khi đó
+\begin{equation}\label{dem:eq:closed}
+e^{\hat\beta_0}=\frac{Y_0}{T_0},\qquad \widehat{RR}=e^{\hat\beta_1}=\frac{Y_1/T_1}{Y_0/T_0},\qquad
+\mathrm{se}(\hat\beta_1)=\sqrt{\frac1{Y_1}+\frac1{Y_0}} .
+\end{equation}
+Mô hình chỉ có hệ số chặn, $\log\mu_i=\log t_i+\beta_0$, cho $\hat\lambda=e^{\hat\beta_0}=\sum_i y_i/\sum_i t_i$ và
+$\mathrm{se}(\hat\beta_0)=1/\sqrt{\sum_i y_i}$.
+\end{enumerate}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Hàm điểm:} tính $U(\hat\beta)$ tại nghiệm của IRLS.
+\item \textbf{Hessian:} so Hessian theo công thức \eqref{dem:eq:score} với Hessian tính bằng sai phân hữu hạn của $\ell$, với $y$
+gốc và với $y$ đã thay bằng giá trị khác; tính các trị riêng.
+\item \textbf{Tổng biên:} so tổng $\hat\mu$ với tổng $y$ trên toàn bộ dữ liệu, nhóm trẻ, nhóm đô thị, và ô trẻ, đô thị.
+\item \textbf{Nghiệm dạng đóng:} khớp mô hình chỉ có tuổi và mô hình chỉ có hệ số chặn bằng IRLS rồi so với \eqref{dem:eq:closed}.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=431]
+beta_hat, mu_hat = fit_ins["beta"], fit_ins["mu"]
+U_hat = X_main.T @ (y_ins - mu_hat)                       # <@\KCc{hàm}@> <@\KCc{điểm}@> <@\KCc{tại}@> MLE
+H_analytic = -X_main.T @ (mu_hat[:, None] * X_main)       # -X' diag(mu) X
+loglik_beta = lambda bb: poisson_loglik(y_ins, np.exp(o_ins + X_main @ bb))
+H_numeric = numerical_hessian(loglik_beta, beta_hat)      # sai <@\KCc{phân}@> <@\KCc{bậc}@> hai
+eig = np.linalg.eigvalsh(H_analytic)                      # <@\KCc{mọi}@> <@\KCc{trị}@> <@\KCc{riêng}@> < 0
+\end{lstlisting}
+\begin{lstlisting}[style=kcpy,firstnumber=449]
+X_age = X_main[:, :2]
+fit_age = fit_poisson(y_ins, X_age, offset=o_ins, names=["<@\KCs{hệ}@> <@\KCs{số}@> <@\KCs{chặn}@>", "<@\KCs{trẻ}@>"])
+Y1, T1 = y_ins[ins.young == 1].sum(), t_ins[ins.young == 1].sum()   # 88, 600
+Y0, T0 = y_ins[ins.young == 0].sum(), t_ins[ins.young == 0].sum()   # 130, 2000
+closed = {                                     # (<@\KCc{giá}@> <@\KCc{trị}@> <@\KCc{từ}@> IRLS, <@\KCc{công}@> <@\KCc{thức}@> <@\KCc{đóng}@>)
+    "exp(b0) = Y0/T0": (np.exp(fit_age["beta"][0]), Y0 / T0),
+    "RR = (Y1/T1)/(Y0/T0)": (np.exp(fit_age["beta"][1]), (Y1 / T1) / (Y0 / T0)),
+    "se(b1) = sqrt(1/Y1 + 1/Y0)": (fit_age["se"][1], np.sqrt(1 / Y1 + 1 / Y0))}
+fit_null = fit_poisson(y_ins, np.ones((4, 1)), offset=o_ins, names=["<@\KCs{hệ}@> <@\KCs{số}@> <@\KCs{chặn}@>"])
+closed["lambda = sum y / sum t"] = (np.exp(fit_null["beta"][0]),
+                                    y_ins.sum() / t_ins.sum())
+closed["se(b0) = 1/sqrt(sum y)"] = (fit_null["se"][0], 1 / np.sqrt(y_ins.sum()))
+\end{lstlisting}
+
+\KCphan{Kết quả}
+Các đại lượng ở Bảng~\ref{dem:tab:A2}.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Kiểm chứng các tính chất của ước lượng hợp lý cực đại trên dữ liệu (ii)}
+\label{dem:tab:A2}
+\begin{tabular}{@{}L{5.1cm}C{3.6cm}C{3.6cm}C{1.6cm}@{}}
+\toprule
+Đại lượng & Tính từ mô hình & Lý thuyết & Đánh giá\\
+\midrule
+$\max_j|U_j(\hat\beta)|$ & $5.4\times 10^{-12}$ & 0 & Đạt\\
+sai lệch giữa Hessian theo công thức và Hessian sai phân ($y$ gốc; $y$ đã thay đổi) & $2.2\times 10^{-6}$; $2.8\times 10^{-6}$ & 0 & Đạt\\
+trị riêng lớn nhất của Hessian & $-27.63$ & $<0$ & Đạt\\
+$\sum\hat\mu_i$: toàn bộ; trẻ; đô thị & 218.0000; 88.0000; 154.0000 & 218; 88; 154 & Đạt\\
+$\hat\mu$ của ô trẻ, đô thị (ô này không có biến chỉ báo riêng trong $X$; $y=64$) & 65.25 & không bắt buộc bằng 64 & Đạt\\
+$e^{\hat\beta_0}$; $\widehat{RR}$ tuổi (mô hình chỉ có tuổi) & 0.065000; 2.256410 & 0.065000; 2.256410 & Đạt\\
+$\mathrm{se}(\hat\beta_1)$ (mô hình chỉ có tuổi) & 0.138043 & 0.138043 & Đạt\\
+$\hat\lambda$; $\mathrm{se}(\hat\beta_0)$ (chỉ có hệ số chặn) & 0.083846; 0.067729 & 0.083846; 0.067729 & Đạt\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Hàm điểm và Hessian:} $U(\hat\beta)\approx0$ xác nhận IRLS hội tụ đúng tới nghiệm của phương trình điểm. Hessian không
+đổi khi thay $y$, đúng như tính chất (a); mọi trị riêng âm nên $\ell$ lõm chặt và MLE là duy nhất.
+\item \textbf{Tổng biên:} tổng biên được tái tạo chính xác cho các nhóm có cột trong $X$, còn ô không có cột riêng thì không. Hệ quả
+là phần dư thô $y_i-\hat\mu_i$ có cùng độ lớn 1.252 ở cả bốn ô, chỉ khác dấu (tổng bằng 0): bốn số
+đếm phải thỏa ba ràng buộc tổng biên nên chỉ còn 1 bậc tự do phần dư.
+\item \textbf{Ý nghĩa của nghiệm dạng đóng:} $\mathrm{se}(\log\widehat{RR})$ chỉ phụ thuộc số yêu cầu (88 và 130), không phụ thuộc số
+năm-hợp đồng: độ chính xác của ước lượng được quyết định bởi số yêu cầu bồi thường quan sát được, không phải bởi quy mô phơi nhiễm.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Cả ba tính chất (a)--(c), công thức của mô hình chỉ có hệ số chặn và việc tổng phần dư thô bằng 0 đều được xác nhận đến sai số
+làm tròn; không có khác biệt cần giải thích.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Vai trò của số hạng bù}
+\label{dem:sec:A3}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Số đếm tỷ lệ với phơi nhiễm:} từ \eqref{dem:eq:rate}, $\log\mu_i=\log t_i+x_i^\top\beta$: cùng tỷ suất nhưng phơi
+nhiễm gấp ba thì số đếm kỳ vọng gấp ba. Vì vậy $\log t$ phải vào mô hình với hệ số cố định bằng 1.
+\item \textbf{Hệ quả khi bỏ số hạng bù:} hệ số của một biến chỉ báo khi đó xấp xỉ
+\begin{equation}\label{dem:eq:nooff}
+\tilde\beta\approx\beta+\log(\text{tỷ số phơi nhiễm giữa hai nhóm}).
+\end{equation}
+\item \textbf{Phương sai của tỷ suất quan sát:} $\mathrm{Var}(Y_i/t_i)=\lambda_i/t_i$: mức phơi nhiễm nhỏ tạo ra tỷ suất nhiễu hơn.
+Hàm hợp lý Poisson tự động gán trọng số cho từng đơn vị theo lượng thông tin, còn bình phương tối thiểu thông thường (ordinary least
+squares, OLS) cho tỷ suất quan sát (hoặc log của nó) coi mọi ô như nhau, nên kém hiệu quả hơn MLE Poisson.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Bỏ số hạng bù:} khớp lại mô hình không có số hạng bù và so hệ số tuổi với công thức \eqref{dem:eq:nooff}, dùng tỷ số phơi nhiễm
+$600/2000$.
+\item \textbf{Phương sai của tỷ suất:} kiểm tra $\mathrm{Var}(Y/t)=\lambda/t$ bằng 200\,000 bộ số đếm sinh từ mô hình đã khớp.
+\item \textbf{So hiệu quả:} so OLS trên $\log(Y/t)$ với MLE Poisson bằng 5000 bộ dữ liệu sinh từ mô hình đã khớp.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=485]
+fit_nooff = fit_poisson(y_ins, X_main, offset=None, names=names_main)
+T_young, T_old = t_ins[ins.young == 1].sum(), t_ins[ins.young == 0].sum()
+approx_young = beta_hat[1] + np.log(T_young / T_old)   # <@\KCc{xấp}@> <@\KCc{xỉ}@> khi <@\KCc{bỏ}@> <@\KCc{số}@> <@\KCc{hạng}@> <@\KCc{bù}@>
+\end{lstlisting}
+
+\KCphan{Kết quả}
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{4.9cm}C{3.3cm}C{4.6cm}C{1.6cm}@{}}
+\toprule
+Đại lượng & Tính được & Lý thuyết hoặc đối chiếu & Đánh giá\\
+\midrule
+$\hat\beta_{\text{trẻ}}$ khi bỏ số hạng bù & $-0.390$ & $0.791+\log(600/2000)=-0.413$ & Đạt\\
+RR tuổi khi bỏ số hạng bù ($p$) & 0.68 ($0.0047$) & $88/130=0.68$ & Đạt\\
+độ lệch của mô hình bỏ số hạng bù (1 bậc tự do) & 0.311 & & \\
+$\mathrm{Var}(Y/t)$ mô phỏng chia $\lambda/t$ (bốn ô) & từ 0.999 đến 1.006 & 1 & Đạt\\
+phương sai hệ số tuổi: OLS chia MLE Poisson & 1.289 & $>1$ & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Bỏ số hạng bù làm đảo chiều kết luận:} mô hình cho rằng tài xế trẻ có ít yêu cầu hơn (RR $=88/130=0.68$), trong khi
+tỷ suất của họ thực tế gấp hơn 2 lần. Lý do là nhóm trẻ chỉ có 600 năm-hợp đồng so với 2000 của nhóm lớn tuổi; công thức
+\eqref{dem:eq:nooff} giải thích gần hết độ lệch này.
+\item \textbf{Kiểm định độ phù hợp không phát hiện được lỗi:} độ lệch của mô hình sai vẫn rất nhỏ (0.31 với 1
+bậc tự do). Vì vậy việc dùng số hạng bù phải dựa trên ý nghĩa của mức phơi nhiễm chứ không dựa vào kiểm định.
+\item \textbf{Phương sai của tỷ suất:} tỷ số mô phỏng chia lý thuyết đều gần 1, xác nhận $\mathrm{Var}(Y/t)=\lambda/t$. OLS trên
+$\log(Y/t)$ cho mọi ô cùng trọng số nên phương sai của hệ số tuổi lớn hơn MLE Poisson khoảng
+29\%.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Kết quả xác nhận ba điều: số đếm kỳ vọng tỷ lệ với mức phơi nhiễm nên hệ số của $\log t$ phải cố định bằng 1; bỏ số hạng bù
+thì hệ số tuổi lệch đi khoảng $\log(600/2000)$; và phương sai của tỷ suất quan sát bằng $\lambda/t$. Khi câu hỏi là tỷ suất, số
+hạng bù là bắt buộc.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Độ lệch, kiểm định tỷ số hợp lý và tương tác}
+\label{dem:sec:A4}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Độ lệch (deviance):} mô hình bão hòa (saturated) khớp $\hat\mu_i=y_i$. Độ lệch là
+$D=2\phi\{\ell(y;y)-\ell(\hat\mu;y)\}$, không phụ thuộc $\phi$; với Poisson,
+\begin{equation}\label{dem:eq:dev}
+D=2\sum_i\Big\{y_i\log\frac{y_i}{\hat\mu_i}-(y_i-\hat\mu_i)\Big\},\qquad\text{với quy ước }0\log0=0 .
+\end{equation}
+\item \textbf{Kiểm định tỷ số hợp lý (likelihood ratio, LR):} với hai mô hình lồng nhau (nested, mô hình nhỏ là trường hợp riêng của
+mô hình lớn) có $r$ ràng buộc và $\phi$ đã biết, dưới $H_0$,
+\begin{equation}\label{dem:eq:lr}
+2\{\ell(\hat\beta_F)-\ell(\hat\beta_R)\}=\frac{D_R-D_F}{\phi}\ \xrightarrow{\ d\ }\ \chi^2_r ,
+\end{equation}
+trong đó $D_R$, $D_F$ là độ lệch của mô hình rút gọn và mô hình đầy đủ; với Poisson $\phi=1$ nên LR chính là chênh lệch độ lệch.
+Kiểm định Wald dùng $z_j=\hat\beta_j/\mathrm{se}(\hat\beta_j)$, tức $z_j^2\approx\chi^2_1$. Kiểm định Wald dựa vào xấp xỉ bậc hai của
+log-hàm hợp lý; xấp xỉ này tốt khi số đếm lớn, nên khi đó hai kiểm định cho kết quả gần nhau.
+\item \textbf{Kiểm định độ phù hợp:} chỉ dùng $D\approx\chi^2_{n-p-1}$ cho dữ liệu đã nhóm có số đếm kỳ vọng lớn, trong đó $p$ là số
+biến dự báo (không kể hệ số chặn).
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Khớp năm mô hình lồng nhau:} chỉ hệ số chặn; chỉ tuổi; chỉ khu vực; tuổi + khu vực; có tương tác.
+\item \textbf{Kiểm định:} kiểm định từng biến và tương tác bằng chênh lệch độ lệch, rồi so với Wald $z^2$ và với tiêu chuẩn thông tin Akaike
+(AIC).
+\item \textbf{Kiểm tra điều kiện của xấp xỉ $\chi^2$ cho độ lệch:} xem số đếm kỳ vọng nhỏ nhất và mô phỏng 5000 bộ dữ liệu từ mô
+hình đã khớp để tính tỷ lệ bác bỏ ở mức 5\%.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=532]
+def lr_test(f_reduced, f_full):
+    stat = f_reduced["deviance"] - f_full["deviance"]     # phi = 1 <@\KCc{đã}@> <@\KCc{biết}@>
+    r = f_reduced["df"] - f_full["df"]
+    return stat, r, stats.chi2.sf(stat, r)
+
+fm = fits_ins
+tests = {"<@\KCs{tuổi}@> | khu <@\KCs{vực}@>": lr_test(fm["khu <@\KCs{vực}@>"], fm["<@\KCs{tuổi}@> + khu <@\KCs{vực}@>"]),
+         "khu <@\KCs{vực}@> | <@\KCs{tuổi}@>": lr_test(fm["<@\KCs{tuổi}@>"], fm["<@\KCs{tuổi}@> + khu <@\KCs{vực}@>"]),
+         "<@\KCs{tương}@> <@\KCs{tác}@>": lr_test(fm["<@\KCs{tuổi}@> + khu <@\KCs{vực}@>"], fm["<@\KCs{bão}@> <@\KCs{hòa}@> (<@\KCs{có}@> <@\KCs{tương}@> <@\KCs{tác}@>)"])}
+z_wald = fit_ins["beta"] / fit_ins["se"]
+\end{lstlisting}
+
+\KCphan{Kết quả}
+Bảng~\ref{dem:tab:A4} cho độ lệch của các mô hình lồng nhau và các kiểm định.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Phân tích độ lệch cho dữ liệu (ii) (mọi mô hình có số hạng bù $\log t$)}
+\label{dem:tab:A4}
+\begin{tabular}{@{}lrrr@{\hspace{18pt}}lrrrr@{}}
+\toprule
+Mô hình & $D$ & \shortstack{bậc\\tự do} & AIC & Kiểm định & LR & $p_{\text{LR}}$ & Wald $z^2$ & $p_{\text{Wald}}$\\
+\midrule
+chỉ hệ số chặn & 38.49 & 3 & 63.4 & tuổi & 30.43 & $3.5\times 10^{-8}$ & 32.71 & $1.1\times 10^{-8}$\\
+tuổi & 6.274 & 2 & 33.2 & khu vực & 6.126 & 0.0133 & 5.856 & 0.0155\\
+khu vực & 30.57 & 2 & 57.5 & tương tác & 0.148 & 0.70 & 0.149 & 0.70\\
+tuổi + khu vực & 0.148 & 1 & 29.0 & & & & & \\
+có tương tác & 0 & 0 & 30.9 & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Kiểm tra các điều kiện:
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{5.8cm}C{3.4cm}C{3.6cm}C{1.6cm}@{}}
+\toprule
+Nội dung & Tính được & Lý thuyết & Đánh giá\\
+\midrule
+LR so với Wald $z^2$ (khu vực) & 6.13 và 5.86 & gần nhau khi số đếm lớn & Đạt\\
+số đếm kỳ vọng nhỏ nhất & 22.7 & đủ lớn cho xấp xỉ $\chi^2$ & Đạt\\
+tỷ lệ $D>\chi^2_{1;0.95}=3.84$ khi mô hình đúng (5000 mẫu) & $5.1\%$ & 5\% & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{LR và Wald:} kiểm định khu vực cho LR $=6.274-0.148=6.126$
+($p=0.013$), gần với Wald $z^2=5.86$ ($p=0.016$);
+hai kiểm định gần nhau vì số đếm lớn. Cả tuổi và khu vực đều có ý nghĩa ở mức 5\%.
+\item \textbf{Tương tác:} mô hình có tương tác là mô hình bão hòa (saturated), có một tham số cho mỗi ô nên khớp hoàn toàn và $D=0$;
+vì vậy kiểm định tương tác chính là kiểm định độ phù hợp của mô hình hiệu ứng chính. Tương tác không có ý nghĩa
+($p=0.70$): tỷ số trẻ/lớn tuổi quan sát là 2.40 ở nông thôn và
+2.13 ở đô thị, khác nhau chỉ do nhiễu. Đây cũng là điều Hình~\ref{dem:fig:A1} gợi ý.
+\item \textbf{Chọn mô hình:} mô hình hiệu ứng chính (tuổi + khu vực) được chọn theo cả LR và AIC (AIC nhỏ nhất,
+29.0).
+\item \textbf{Độ phù hợp:} $D=0.148$ với 1 bậc tự do, $p=0.70$. Kiểm định này hợp lệ vì số đếm kỳ
+vọng nhỏ nhất là 22.7, và mô phỏng cho tỷ lệ bác bỏ đúng gần 5\%.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Chênh lệch độ lệch cho kiểm định tỷ số hợp lý gần với kiểm định Wald đúng như lý thuyết dự đoán khi số đếm lớn, và điều kiện của
+xấp xỉ $\chi^2$ cho độ lệch (dữ liệu đã nhóm, số đếm kỳ vọng lớn) được thỏa. Mô hình \eqref{dem:eq:main} không tương tác là mô
+hình phù hợp cho dữ liệu (ii).
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Phần dư và độ phân tán}
+\label{dem:sec:A5}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Phần dư Pearson và phần dư độ lệch:} với GLM đã khớp có kỳ vọng $\hat\mu_i$, trọng số $w_i$ và $p+1$ hệ số,
+\begin{equation}\label{dem:eq:resid}
+r^P_i=\frac{y_i-\hat\mu_i}{\sqrt{V(\hat\mu_i)/w_i}},\qquad r^D_i=\mathrm{sign}(y_i-\hat\mu_i)\sqrt{d_i},\qquad \sum_i(r^D_i)^2=D,
+\end{equation}
+trong đó $d_i\ge0$ là phần đóng góp của đơn vị $i$ vào độ lệch \eqref{dem:eq:dev}. Với Poisson, $V(\mu)=\mu$, $w_i=1$ nên
+$r^P_i=(y_i-\hat\mu_i)/\sqrt{\hat\mu_i}$.
+\item \textbf{Đòn bẩy (leverage):} tính từ trọng số IRLS cuối cùng: $h_i$ là phần tử thứ $i$ trên đường chéo của ma trận chiếu
+\[
+H=\hat W^{1/2}X(X^\top\hat WX)^{-1}X^\top\hat W^{1/2},
+\]
+đo mức ảnh hưởng tiềm năng của từng ô lên đường khớp; $\sum_ih_i$ bằng số tham số.
+\item \textbf{Độ phân tán:}
+\begin{equation}\label{dem:eq:phi}
+\hat\phi=\frac{X^2}{n-p-1},\qquad X^2=\sum_i(r^P_i)^2 .
+\end{equation}
+Với Poisson $\phi=1$, nên $\hat\phi$ lớn hơn 1 rõ rệt (chẳng hạn $\hat\phi>1.5$ khi có nhiều bậc tự do) báo hiệu quá phân tán.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Phần dư và đòn bẩy:} tính cho bốn ô; kiểm tra $\sum(r^D_i)^2=D$ và $\sum h_i=3$.
+\item \textbf{Độ phân tán:} tính $\hat\phi$ theo \eqref{dem:eq:phi} với $n-p-1=1$.
+\item \textbf{Độ bất ổn của $\hat\phi$:} đánh giá bằng 5000 bộ dữ liệu sinh từ mô hình Poisson đã khớp.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=562]
+# r_P, r_D, h <@\KCc{tính}@> trong fit_poisson(); Cook = r_P^2 h / {(<@\KCc{số}@> tham <@\KCc{số}@>)(1 - h)^2}
+rP, h = fit_ins["r_pear"], fit_ins["hat"]
+cook = (rP ** 2 / fit_ins["p"]) * h / (1 - h) ** 2
+check_D = np.sum(fit_ins["r_dev"] ** 2) - fit_ins["deviance"]      # <@\KCc{phải}@> <@\KCc{bằng}@> 0
+\end{lstlisting}
+
+\KCphan{Kết quả}
+Phần dư Pearson của bốn ô (trẻ, đô thị; trẻ, nông thôn; lớn tuổi, đô thị; lớn tuổi, nông thôn) là
+$-0.155$; 0.263; 0.133;
+$-0.195$.
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{6cm}C{2.6cm}C{3.4cm}C{2.6cm}@{}}
+\toprule
+Đại lượng & Tính được & Lý thuyết & Đánh giá\\
+\midrule
+$\sum_i(r^D_i)^2$ & 0.1478 & $D=0.1478$ & Đạt\\
+$\sum_ih_i$ & 3.00 & số tham số $=3$ & Đạt\\
+$\hat\phi$ (1 bậc tự do) & 0.149 & 1 nếu Poisson đúng & không đủ để kết luận\\
+tỷ lệ $\hat\phi>1.5$ khi Poisson đúng (5000 mẫu) & $22.7\%$ & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Không có ô bất thường:} mọi phần dư đều nhỏ ($|r^P|<0.27$).
+\item \textbf{Độ phân tán:} $\hat\phi<1$ nên không có dấu hiệu quá phân tán, nhưng với 1 bậc tự do ước lượng này rất bất ổn: ngay cả
+khi Poisson đúng, $\hat\phi$ vẫn vượt 1.5 trong 23\% số mẫu. Vì vậy dữ liệu không đủ để
+khẳng định các hợp đồng đồng nhất, và cũng không dùng $\hat\phi<1$ để thu hẹp SE mà giữ $\phi=1$.
+\item \textbf{Đòn bẩy:} đòn bẩy trung bình là $3/4$ nên ô nào cũng có ảnh hưởng lớn; với 4 ô, việc tìm quan sát có ảnh hưởng mạnh
+không có ý nghĩa.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Các đẳng thức của phần dư và đòn bẩy được xác nhận ($\sum(r^D_i)^2=D$, tổng đòn bẩy bằng số tham số). Hạn chế đến từ cỡ dữ liệu (4
+ô), không phải từ phương pháp; vấn đề quá phân tán được kiểm chứng đầy đủ trên dữ liệu (iii).
+
+%% ============================================================================
+\section{Kiểm chứng trên dữ liệu (iii): số khiếu nại quá phân tán}
+\label{dem:sec:44B}
+
+Ba mô hình dùng cùng mô hình kỳ vọng $\log\mu_i=\beta_0+\beta_1x_i$ và chỉ khác giả thiết phương sai:
+\begin{itemize}
+\item Poisson: $\mathrm{Var}\,Y=\mu$;
+\item tựa Poisson (quasi-Poisson): $\mathrm{Var}\,Y=\phi\mu$;
+\item nhị thức âm (negative binomial, NB): $\mathrm{Var}\,Y=\mu+\mu^2/\kappa$.
+\end{itemize}
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Quá phân tán sinh ra từ hỗn hợp Poisson--gamma}
+\label{dem:sec:B1}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Hỗn hợp Poisson--gamma:} cho $Y\mid\Lambda\sim\mathrm{Poisson}(\Lambda)$, trong đó tỷ suất riêng của từng đơn vị
+$\Lambda\sim\mathrm{Gamma}$ có kỳ vọng $\mu$ và tham số dạng $\kappa$ (nên $\mathrm{Var}\,\Lambda=\mu^2/\kappa$). Theo công thức kỳ
+vọng và phương sai toàn phần,
+\begin{equation}\label{dem:eq:mix}
+\begin{gathered}
+EY=E\{E(Y\mid\Lambda)\}=E\Lambda=\mu,\\
+\mathrm{Var}\,Y=E\{\mathrm{Var}(Y\mid\Lambda)\}+\mathrm{Var}\{E(Y\mid\Lambda)\}=E\Lambda+\mathrm{Var}\,\Lambda=\mu+\frac{\mu^2}{\kappa}>\mu,
+\end{gathered}
+\end{equation}
+và $Y$ có phân phối nhị thức âm
+\begin{equation}\label{dem:eq:nbpmf}
+P(Y=y)=\frac{\Gamma(y+\kappa)}{\Gamma(\kappa)\,y!}\Big(\frac{\kappa}{\kappa+\mu}\Big)^{\kappa}\Big(\frac{\mu}{\kappa+\mu}\Big)^{y},
+\qquad y=0,1,2,\dots,
+\end{equation}
+nên $P(Y=0)=\{\kappa/(\kappa+\mu)\}^\kappa$. Khi $\kappa\to\infty$, phân phối này hội tụ về $\mathrm{Poisson}(\mu)$.
+\item \textbf{Ví dụ số:} với $\mu=4$, $\kappa=2$: $\mathrm{Var}\,Y=12$ và $P(Y=0)=(2/6)^2=0.111$, so với $e^{-4}=0.018$ của Poisson.
+\item \textbf{NB là họ mũ khi $\kappa$ cố định:} khi đó $b(\theta)=-\kappa\log(1-e^\theta)$ với $\theta=\log\{\mu/(\kappa+\mu)\}$,
+nên $b'(\theta)=\mu$ và $b''(\theta)=\mu+\mu^2/\kappa$.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Tích phân hỗn hợp:} tính $\int_0^\infty P(Y=y\mid\lambda)\,g(\lambda)\,d\lambda$, với $g$ là mật độ gamma ở trên, bằng
+hàm tích phân số \texttt{quad} của \texttt{scipy} cho $y=0,\dots,59$ và so với hàm khối \eqref{dem:eq:nbpmf}.
+\item \textbf{Mô phỏng:} sinh 2\,000\,000 cặp $(\Lambda,Y)$ với $\mu=4$, $\kappa=2$; tính trung bình, phương sai và tỷ lệ số 0.
+\item \textbf{Họ mũ:} tính $b'$, $b''$ bằng sai phân hữu hạn tại $\theta=\log(4/6)$.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=613]
+nb_pmf = stats.nbinom.pmf(yy, k_e, k_e / (k_e + mu_e))     # <@\KCc{hàm}@> <@\KCc{khối}@> <@\KCc{nhị}@> <@\KCc{thức}@> <@\KCc{âm}@>
+gam = stats.gamma(k_e, scale=mu_e / k_e)                   # Gamma(kappa, mu/kappa)
+mix = lambda l, k: stats.poisson.pmf(k, l) * gam.pdf(l)    # <@\KCc{hàm}@> <@\KCc{dưới}@> <@\KCc{dấu}@> <@\KCc{tích}@> <@\KCc{phân}@>
+mix_pmf = np.array([integrate.quad(mix, 0, np.inf, args=(k,), limit=200)[0]
+                    for k in yy])
+rng_mix = np.random.default_rng(SEED_MIX)
+Lam = rng_mix.gamma(k_e, mu_e / k_e, 2_000_000)   # Lambda ~ Gamma(kappa, mu/kappa)
+Y_mix = rng_mix.poisson(Lam)                      # Y | Lambda ~ Poisson(Lambda)
+\end{lstlisting}
+
+\KCphan{Kết quả}
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{6.6cm}C{2.6cm}C{3.2cm}C{1.6cm}@{}}
+\toprule
+Đại lượng & Tính được & Lý thuyết & Đánh giá\\
+\midrule
+sai lệch lớn nhất giữa tích phân hỗn hợp và hàm khối NB & $1.5\times 10^{-9}$ & 0 & Đạt\\
+$EY$ (mô phỏng) & 3.999 & 4 & Đạt\\
+$\mathrm{Var}\,Y$ (mô phỏng) & 11.99 & 12 & Đạt\\
+$P(Y=0)$ (mô phỏng) & 0.111 & 0.111 & Đạt\\
+$b'(\theta)$ (sai phân) & 4.0000 & $\mu=4$ & Đạt\\
+$b''(\theta)$ (sai phân) & 12.0000 & $\mu+\mu^2/\kappa=12$ & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Tác động của tính không đồng nhất:} việc mỗi đơn vị có mức rủi ro riêng làm phương sai tăng gấp 3 lần và xác suất số 0
+tăng khoảng 6 lần so với Poisson cùng kỳ vọng.
+\item \textbf{Vai trò của $\kappa$:} $\kappa$ càng lớn thì $\mathrm{Var}\,\Lambda=\mu^2/\kappa$ càng nhỏ và phân phối càng gần
+Poisson; giới hạn $\kappa\to\infty$ là Poisson.
+\item \textbf{Dự đoán cho dữ liệu (iii):} dữ liệu (iii) được sinh đúng theo cơ chế này với $\kappa=2$, nên có thể dự đoán trước:
+mô hình Poisson sẽ đúng về kỳ vọng nhưng sai về phương sai.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Hỗn hợp Poisson--gamma cho đúng phân phối nhị thức âm với kỳ vọng $\mu$ và phương sai $\mu+\mu^2/\kappa$, và nhị thức âm với $\kappa$
+cố định đúng là một họ mũ; sai lệch chỉ ở mức sai số tích phân số và sai số mô phỏng.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Phát hiện quá phân tán}
+\label{dem:sec:B2}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Khi Poisson đúng:} $\hat\phi$ trong \eqref{dem:eq:phi} phải xấp xỉ 1; cụ thể
+\begin{equation}\label{dem:eq:x2}
+E X^2\approx n-p-1,\qquad \mathrm{Var}\,X^2\approx\sum_i\Big(2+\frac1{\hat\mu_i}\Big),
+\end{equation}
+nên có thể dùng $z=\{X^2-(n-p-1)\}\big/\sqrt{\sum_i(2+1/\hat\mu_i)}$ để kiểm định.
+\item \textbf{Khi dữ liệu là NB:} $E\{(Y-\mu)^2/\mu\}=1+\mu/\kappa$, nên $\hat\phi$ xấp xỉ $1+\bar\mu/\kappa$.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Khớp Poisson:} tính $X^2$, $D$, $\hat\phi$, $z$.
+\item \textbf{Kiểm tra bằng mô phỏng:} kiểm tra lại xấp xỉ \eqref{dem:eq:x2} bằng 4000 bộ dữ liệu sinh từ Poisson đã khớp.
+\item \textbf{Chẩn đoán bằng đồ thị:} chia cửa hàng thành 10 nhóm theo $\hat\mu$ để so trung bình và phương sai quan sát với mô hình.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=635]
+fit_p = fit_poisson(y, X, names=names_c)
+phi_hat = fit_p["X2"] / fit_p["df"]                     # phi_hat = X^2/(n - p - 1)
+# <@\KCc{độ}@> <@\KCc{lệch}@> <@\KCc{chuẩn}@> <@\KCc{của}@> X^2 khi Poisson <@\KCc{đúng}@>, <@\KCc{và}@> <@\KCc{thống}@> <@\KCc{kê}@> z cho <@\KCc{quá}@> <@\KCc{phân}@> <@\KCc{tán}@>
+sd_X2 = np.sqrt(np.sum(2 + 1 / fit_p["mu"]))
+z_disp = (fit_p["X2"] - fit_p["df"]) / sd_X2
+# <@\KCc{Kiểm}@> tra <@\KCc{lại}@> <@\KCc{xấp}@> <@\KCc{xỉ}@> <@\KCc{trên}@> <@\KCc{bằng}@> <@\KCc{mô}@> <@\KCc{phỏng}@> <@\KCc{dưới}@> <@\KCc{mô}@> <@\KCc{hình}@> Poisson <@\KCc{đã}@> <@\KCc{khớp}@>
+rng_x2 = np.random.default_rng(SEED_X2)
+X2_null = np.array([fit_poisson(rng_x2.poisson(fit_p["mu"]), X)["X2"]
+                    for _ in range(4000)])
+\end{lstlisting}
+
+\KCphan{Kết quả}
+Ước lượng Poisson: $\hat\beta=(1.298;\ 0.650)$, SE
+$(0.038;\ 0.064)$; $X^2=617.5$ và $D=593.0$ với 198 bậc tự do.
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{5.2cm}C{2.8cm}C{3.6cm}C{3.0cm}@{}}
+\toprule
+Đại lượng & Tính được & Khi Poisson đúng & Kết luận\\
+\midrule
+$\hat\phi=X^2/198$ & 3.12 & xấp xỉ 1 & quá phân tán\\
+$z$ của $X^2$ & 19.6 & xấp xỉ $N(0,1)$ & quá phân tán\\
+$X^2$ lớn nhất trong 4000 mẫu Poisson & 271.9 & & $X^2$ quan sát vượt xa\\
+\midrule
+Đại lượng & Tính được & Dự đoán từ NB & Đánh giá\\
+\midrule
+$\hat\phi$ so với $1+\bar{\hat\mu}/\hat\kappa$ & 3.12 & 3.00 & Đạt\\
+\midrule
+Đại lượng & Tính được & Bài giảng & Đánh giá\\
+\midrule
+$\hat\phi$; SE của $\hat\beta_1$ & 3.12; 0.064 & $617.5/198=3.12$; 0.064 & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{\HinhDem/hinh2_hieu_chuan_phuong_sai_qq.pdf}
+\caption{Dữ liệu (iii). Trái: hiệu chuẩn (calibration), tức trung bình $y$ quan sát so với trung bình $\hat\mu$ trong 10 nhóm cửa
+hàng chia theo $\hat\mu$; đường chấm là $y=x$. Giữa: phương sai của $y$ trong từng nhóm so với ba hàm phương sai. Phải: đồ thị Q--Q
+(phân vị mẫu so với phân vị chuẩn) của phần dư phân vị ngẫu nhiên hóa (Mục~\ref{dem:sec:B5}).}
+\label{dem:fig:B3}
+\end{figure}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Mức độ quá phân tán:} phương sai thực tế khoảng 3 lần phương sai Poisson, và không thể do nhiễu: $X^2$ quan sát cách kỳ
+vọng gần 20 độ lệch chuẩn và lớn hơn gấp đôi giá trị lớn nhất trong 4000 mẫu Poisson. Giá trị $\hat\phi$ cũng gần mức NB dự đoán.
+\item \textbf{Vấn đề nằm ở hàm phương sai:} Hình~\ref{dem:fig:B3} (trái) cho thấy kỳ vọng được hiệu chuẩn tốt, tức mô hình kỳ vọng
+đúng; hình giữa cho thấy phương sai tăng theo dạng $\mu+\mu^2/\kappa$ chứ không theo đường $V=\mu$.
+\item \textbf{Vì sao dùng hai đồ thị này:} chúng thay cho các đồ thị phần dư thông thường: vì chỉ có một biến dự báo nên $\hat\eta$
+tăng cùng chiều với $x$, và việc so trung bình quan sát với trung bình dự báo theo nhóm $\hat\mu$ chính là kiểm tra phần dư theo $x$;
+còn so phương sai theo nhóm là kiểm tra hàm phương sai.
+\item \textbf{Một nhận định sai dễ mắc:} ``Độ lệch 593 với 198 bậc tự do nhưng mọi hệ số rất có ý nghĩa nên mô hình vẫn ổn'' là sai:
+SE của Poisson đang nhỏ hơn thực tế khoảng $\sqrt3$ lần, nên các mức ý nghĩa đều bị phóng đại.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Giả thiết $\phi=1$ bị bác bỏ rõ ràng: $X^2$ vượt xa phân phối của nó khi Poisson đúng, cả theo xấp xỉ chuẩn lẫn theo mô phỏng.
+Kết quả trùng với giá trị tham chiếu trong bài giảng.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Tựa Poisson và sai số chuẩn vững}
+\label{dem:sec:B3}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Tựa hợp lý (quasi-likelihood):} chỉ giả sử $E(Y_i\mid x_i)=\mu_i=g^{-1}(x_i^\top\beta)$ và
+$\mathrm{Var}(Y_i\mid x_i)=\phi V(\mu_i)/w_i$, với các quan sát độc lập \cite{dem:wed74}. Các phương trình ước lượng GLM $U(\beta)=0$
+vẫn cho $\hat\beta$ nhất quán, với
+\begin{equation}\label{dem:eq:quasi}
+\mathrm{Cov}(\hat\beta)\approx\phi\,(X^\top\hat WX)^{-1},\qquad \hat\phi=X^2/(n-p-1).
+\end{equation}
+Với tựa Poisson, $V(\mu)=\mu$ nên phương trình ước lượng $\sum_i(y_i-\mu_i)x_i=0$ giống hệt phương trình điểm Poisson: $\hat\beta$
+giữ nguyên như Poisson, còn SE được nhân với $\sqrt{\hat\phi}$.
+\item \textbf{Kiểm định khi $\phi$ được ước lượng:} với các mô hình lồng nhau có $r$ ràng buộc và $\hat\phi$ ước lượng từ mô hình
+đầy đủ,
+\begin{equation}\label{dem:eq:F}
+F=\frac{(D_R-D_F)/r}{\hat\phi}\approx F_{r,\,n-p-1}.
+\end{equation}
+\item \textbf{SE vững (sandwich):} lấy từ
+\begin{equation}\label{dem:eq:sandwich}
+\widehat{\mathrm{Cov}}(\hat\beta)=A^{-1}BA^{-1},\qquad A=X^\top\mathrm{diag}(\hat\mu)X,\qquad B=X^\top\mathrm{diag}\{(y_i-\hat\mu_i)^2\}X;
+\end{equation}
+cách này chỉ cần mô hình kỳ vọng đúng và không dùng $\hat\phi$ \cite{dem:white80}.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Tựa Poisson:} nhân SE của Poisson với $\sqrt{\hat\phi}$, lập lại $z$ và KTC.
+\item \textbf{Kiểm định $\beta_1=0$:} dùng $F$ trong \eqref{dem:eq:F} và so với LR của Poisson.
+\item \textbf{SE sandwich:} tính theo \eqref{dem:eq:sandwich}, dùng làm phép đối chiếu độc lập.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=660]
+tab_q = coef_table(fit_p, scale=phi_hat)                 # SE * sqrt(phi_hat)
+fit_p0 = fit_poisson(y, X[:, :1])                        # <@\KCc{mô}@> <@\KCc{hình}@> <@\KCc{rỗng}@>
+LR_x = fit_p0["deviance"] - fit_p["deviance"]            # <@\KCc{chênh}@> <@\KCc{lệch}@> <@\KCc{độ}@> <@\KCc{lệch}@>
+F_x = (LR_x / 1) / phi_hat                               # ~ F(1, n - p - 1)
+p_F = stats.f.sf(F_x, 1, fit_p["df"])
+\end{lstlisting}
+\begin{lstlisting}[style=kcpy,firstnumber=294]
+def sandwich_cov_poisson(fit):
+    """SE <@\KCs{vững}@> (sandwich, <@\KCs{dạng}@> <@\KCs{của}@> White): A^{-1} B A^{-1}, A = X' diag(mu) X,
+    B = X' diag{(y - mu)^2} X. <@\KCs{Chỉ}@> <@\KCs{cần}@> <@\KCs{mô}@> <@\KCs{hình}@> <@\KCs{kỳ}@> <@\KCs{vọng}@> <@\KCs{đúng}@>."""
+    X, r = fit["X"], fit["y"] - fit["mu"]
+    A_inv = fit["cov"]
+    B = X.T @ ((r ** 2)[:, None] * X)
+    return A_inv @ B @ A_inv
+\end{lstlisting}
+
+\KCphan{Kết quả}
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{3.6cm}C{3.4cm}C{3.4cm}C{3.4cm}@{}}
+\toprule
+Đại lượng & Poisson & Tựa Poisson & Sandwich\\
+\midrule
+$\mathrm{se}(\hat\beta_0)$ & 0.0383 & 0.0676 & 0.0622\\
+$\mathrm{se}(\hat\beta_1)$ & 0.0639 & 0.1129 & 0.1151\\
+$z$ của $\beta_1$ & 10.16 & 5.75 & 5.65\\
+kiểm định $\beta_1=0$ & LR, $p=2.7\times 10^{-25}$ & $F=34.6$, $p=1.7\times 10^{-8}$ & \\
+\bottomrule
+\end{tabular}
+\end{center}
+SE tựa Poisson đúng bằng SE Poisson nhân $\sqrt{\hat\phi}=1.766$; SE sandwich của $\hat\beta_1$ chênh SE tựa
+Poisson 1.9\%.
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Chỉ sửa độ bất định:} tựa Poisson giữ nguyên ước lượng, chỉ sửa SE. Hiệu ứng quy mô vẫn rõ ($F=34.6$),
+nhưng mức ý nghĩa thật yếu hơn nhiều so với Poisson: $p$ tăng từ cỡ $10^{-25}$ lên cỡ $10^{-8}$.
+\item \textbf{Ví dụ về hệ quả:} nếu một hệ số có $z=2.5$ dưới Poisson thì sau hiệu chỉnh chỉ còn
+$2.5/1.77=1.42$ và không còn ý nghĩa ở mức 5\%.
+\item \textbf{Đối chiếu độc lập:} hai dòng SE tựa Poisson là hệ quả trực tiếp của cách tính (nhân với $\sqrt{\hat\phi}$). Phép kiểm
+tra thực sự là SE sandwich: nó không dùng $\hat\phi$ mà vẫn cho kết quả gần SE tựa Poisson, xác nhận hiệu chỉnh bằng một hệ số
+$\phi$ là hợp lý.
+\item \textbf{Giới hạn:} tựa Poisson không có hàm hợp lý nên không có AIC.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Tựa Poisson giữ nguyên $\hat\beta$ và chỉ nhân SE với $\sqrt{\hat\phi}$ đúng như lý thuyết; hiệu chỉnh bằng một hệ số $\phi$ là đủ ở
+đây vì mô hình kỳ vọng đúng (Hình~\ref{dem:fig:B3}, trái) và SE sandwich cho kết quả gần như nhau.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Hồi quy nhị thức âm}
+\label{dem:sec:B4}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Mô hình:} NB mô tả trực tiếp cơ chế hỗn hợp Poisson--gamma (Mục~\ref{dem:sec:B1}) với $V(\mu)=\mu+\mu^2/\kappa$
+\cite{dem:ct13}; log-hàm hợp lý của mỗi quan sát là
+\begin{equation}\label{dem:eq:nbll}
+\ell_i=\log\Gamma(y_i+\kappa)-\log\Gamma(\kappa)-\log y_i!+\kappa\log\frac{\kappa}{\kappa+\mu_i}+y_i\log\frac{\mu_i}{\kappa+\mu_i}.
+\end{equation}
+\item \textbf{Liên kết không chính tắc:} với $\kappa$ cố định, NB là GLM nhưng liên kết log không phải liên kết chính tắc. Theo công
+thức hàm điểm tổng quát của GLM, hàm điểm là
+\begin{equation}\label{dem:eq:nbscore}
+U(\beta)=\sum_i\frac{(y_i-\mu_i)\,x_i}{1+\mu_i/\kappa},
+\end{equation}
+nên tính chất tổng biên (Mục~\ref{dem:sec:A2}) không còn được bảo đảm.
+\item \textbf{So sánh với Poisson:} dùng AIC hoặc kiểm định $H_0:1/\kappa=0$. Vì giá trị 0 nằm ở biên của miền tham số ($1/\kappa$
+không thể âm) nên $p$ bằng một nửa $p$ của $\chi^2_1$ \cite{dem:sl87}.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Ước lượng:} ước lượng hợp lý cực đại đồng thời $(\beta,\log\kappa)$ bằng cách cực đại tổng \eqref{dem:eq:nbll}; SE từ ma trận thông
+tin quan sát; KTC của $\kappa$ lập trên thang log.
+\item \textbf{So sánh:} đối chiếu với Poisson, tựa Poisson và sandwich (Bảng~\ref{dem:tab:B4}); tính LR với Poisson.
+\item \textbf{Kiểm tra:} tổng $\hat\mu$, độ phân tán Pearson và số cửa hàng kỳ vọng cho từng giá trị $y$.
+\item \textbf{Dự báo:} tính số khiếu nại kỳ vọng tại $x=-1,0,1$.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=222]
+def nb_loglik(y, mu, kappa):
+    """Log-<@\KCs{hàm}@> <@\KCs{hợp}@> <@\KCs{lý}@> <@\KCs{nhị}@> <@\KCs{thức}@> <@\KCs{âm}@>, <@\KCs{phương}@> sai V(mu) = mu + mu^2/kappa."""
+    return np.sum(special.gammaln(y + kappa) - special.gammaln(kappa)
+                  - special.gammaln(y + 1) + kappa * np.log(kappa / (kappa + mu))
+                  + special.xlogy(y, mu / (kappa + mu)))
+\end{lstlisting}
+\begin{lstlisting}[style=kcpy,firstnumber=678]
+fit_nb = fit_negbin(y, X, names=names_c)
+kappa_hat, alpha_hat = fit_nb["kappa"], 1 / fit_nb["kappa"]
+lk, se_lk = fit_nb["log_kappa"], fit_nb["se_log_kappa"]
+kappa_ci = np.exp(lk + np.array([-Z975, Z975]) * se_lk)  # KTC <@\KCc{trên}@> thang log
+LR_nb_vs_p = 2 * (fit_nb["loglik"] - fit_p["loglik"])     # H0: 1/kappa = 0 (<@\KCc{biên}@>)
+p_boundary = 0.5 * stats.chi2.sf(LR_nb_vs_p, 1)           # 0.5*chi2_0 + 0.5*chi2_1
+\end{lstlisting}
+
+\KCphan{Kết quả}
+Bảng~\ref{dem:tab:B4} so sánh bốn cách ước lượng.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{So sánh các mô hình cho dữ liệu (iii) (giá trị thật $\beta_0=1.5$, $\beta_1=0.6$, $\kappa=2$)}
+\label{dem:tab:B4}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrccr@{}}
+\toprule
+Mô hình & $\hat\beta_0$ & $\hat\beta_1$ & $\mathrm{se}(\hat\beta_1)$ & RR của $x$ (KTC 95\%) & phân tán & AIC\\
+\midrule
+Poisson & 1.298 & 0.650 & 0.064 & 1.91 (1.69; 2.17) & $\phi=1$ & 1137.8\\
+tựa Poisson & 1.298 & 0.650 & 0.113 & 1.91 (1.53; 2.39) & $\hat\phi=3.12$ & --\\
+Poisson, SE sandwich & 1.298 & 0.650 & 0.115 & 1.91 (1.53; 2.40) & -- & --\\
+nhị thức âm & 1.297 & 0.663 & 0.110 & 1.94 (1.56; 2.41) & $\hat\kappa=1.97$ & 959.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Kiểm tra mô hình NB:
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{4.4cm}C{4.0cm}C{4.4cm}C{2.0cm}@{}}
+\toprule
+Đại lượng & Tính được & Đối chiếu & Đánh giá\\
+\midrule
+$\hat\kappa$ (KTC 95\%) & 1.97 (1.44; 2.69) & giá trị thật 2 & Đạt\\
+$\hat\beta_1$ (KTC 95\%) & 0.663 (0.447; 0.879) & giá trị thật 0.6 & Đạt\\
+$\hat\beta_0$ (KTC 95\%) & 1.297 (1.172; 1.421) & giá trị thật 1.5 & KTC không chứa 1.5\\
+LR giữa NB và Poisson & 180.4 & $p$ trên biên $<10^{-40}$ & NB tốt hơn\\
+độ phân tán Pearson dưới NB & 1.002 & xấp xỉ 1 & Đạt\\
+số cửa hàng có $y=0$ & NB 27.4; Poisson 8.5 & quan sát 25 & NB khớp\\
+$\sum\hat\mu_i$ dưới NB & 790.26 & $\sum y_i=789$, không bắt buộc bằng & Đạt\\
+$\hat\beta_0$; $\hat\beta_1$; $\mathrm{se}(\hat\beta_1)$; $\hat\kappa$; AIC & 1.297; 0.663; 0.110; 1.97; 959.3 & bài giảng: 1.297; 0.663; 0.110; 1.97; 959.3 & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+Số khiếu nại kỳ vọng mỗi tuần theo NB (KTC 95\%) tại $x=-1$ (cửa hàng nhỏ nhất), 0 (trung bình) và 1 (lớn nhất) là
+1.88 (1.45; 2.45), 3.66 (3.23; 4.14) và
+7.10 (5.62; 8.96); xác suất một cửa hàng quy mô trung bình ($x=0$) không có khiếu nại là
+0.126 theo NB, so với 0.026 theo Poisson.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.94\linewidth]{\HinhDem/hinh3_khieu_nai_tan_suat.pdf}
+\caption{Dữ liệu (iii). Trái: số khiếu nại theo quy mô, đường kỳ vọng khớp và kỳ vọng thật. Phải: số cửa hàng theo từng giá trị
+$y$ so với số kỳ vọng dưới Poisson và NB; cột cuối gộp các giá trị từ 12 trở lên.}
+\label{dem:fig:B2}
+\end{figure}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{NB tốt hơn hẳn Poisson:} AIC giảm 178 đơn vị, độ phân tán Pearson về xấp xỉ 1, và
+$\hat\kappa$ gần giá trị thật 2 (KTC chứa 2).
+\item \textbf{Hệ số và SE:} tăng $x$ một đơn vị (bằng nửa khoảng quy mô) làm số khiếu nại kỳ vọng tăng 1.94 lần.
+Hệ số của NB gần Poisson vì cả hai đều ước lượng đúng kỳ vọng; SE của NB gần tựa Poisson và sandwich.
+\item \textbf{Số 0:} số cửa hàng không có khiếu nại nhiều hơn Poisson dự đoán khoảng 3 lần nhưng khớp với NB
+(Hình~\ref{dem:fig:B2}, phải), nên phần ``dư thừa số 0'' được giải thích bởi tính không đồng nhất, không cần mô hình dư thừa số 0.
+\item \textbf{Tổng biên không còn đúng:} tổng $\hat\mu$ khác tổng $y$ vì liên kết log không chính tắc với NB: trọng số
+$1/(1+\mu_i/\kappa)$ trong \eqref{dem:eq:nbscore} làm phương trình điểm không còn là $\sum(y_i-\mu_i)=0$.
+\item \textbf{Hệ số chặn và dự báo:} KTC của $\hat\beta_0$ không chứa 1.5, và dự báo tại $x=0$ thấp hơn kỳ vọng thật $e^{1.5}=4.48$,
+vì tổng mức khiếu nại thật của mẫu này thấp hơn kỳ vọng (Mục~\ref{dem:sec:data3}); Mục~\ref{dem:sec:B6} cho thấy đây là biến động
+lấy mẫu. Các dự báo chỉ có nghĩa trong miền $x\in[-1,1]$ của dữ liệu.
+\item \textbf{Cách các phần mềm báo tham số phân tán:} $\hat\kappa=1.97$ tương ứng
+$\hat\alpha=1/\hat\kappa=0.51$; \texttt{statsmodels} báo $\alpha=1/\kappa$, còn hàm \texttt{glm.nb} của R báo
+$\theta=\kappa$.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+NB khớp cơ chế sinh dữ liệu: $\hat\kappa$ gần 2, độ phân tán Pearson về 1, tần suất số 0 được tái tạo, và ước lượng trùng với giá
+trị tham chiếu trong bài giảng; đúng như lý thuyết, tổng biên không còn thỏa khi liên kết không chính tắc. NB là mô hình phù hợp
+cho dữ liệu (iii).
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Phần dư phân vị ngẫu nhiên hóa}
+\label{dem:sec:B5}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Định nghĩa:} phần dư phân vị ngẫu nhiên hóa (randomized quantile residual) được tạo bằng cách sinh
+\begin{equation}\label{dem:eq:rqr}
+U_i\sim\mathrm{Uniform}\big(F_i(y_i^-),\,F_i(y_i)\big),\qquad r^Q_i=\Phi^{-1}(U_i),
+\end{equation}
+trong đó $F_i$ là hàm phân phối đã khớp của $Y_i$, $F_i(y_i^-)=P(Y_i<y_i)$ và $\Phi^{-1}$ là hàm ngược của phân phối chuẩn tắc.
+\item \textbf{Tính chất:} nếu mô hình với tham số thật là đúng thì $U_i\sim\mathrm{Uniform}(0,1)$ chính xác, do đó
+$r^Q_i\sim N(0,1)$ \cite{dem:ds96}; khi thay tham số bằng ước lượng thì kết quả này đúng xấp xỉ. Vì vậy đồ thị Q--Q chuẩn của $r^Q$
+kiểm tra toàn bộ phân phối của mô hình đếm, không chỉ kỳ vọng và phương sai như phần dư Pearson.
+\item \textbf{Khoảng cách Cook (Cook's distance):} đo mức thay đổi của ước lượng khi bỏ một quan sát.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Phần dư phân vị:} tính $r^Q$ theo \eqref{dem:eq:rqr} cho Poisson và NB, với hạt giống cố định.
+\item \textbf{Kiểm tra phân phối:} vẽ đồ thị Q--Q, tính độ lệch chuẩn của $r^Q$, kiểm định Kolmogorov--Smirnov (KS) cho $U$ có
+phân phối đều.
+\item \textbf{Tìm quan sát ảnh hưởng:} đếm cửa hàng có $|r^P|>3$, tính khoảng cách Cook của NB và khớp lại NB khi bỏ cửa hàng có
+khoảng cách Cook lớn nhất.
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=283]
+def rqr_negbin(y, mu, kappa, rng):
+    """<@\KCs{Phần}@> <@\KCs{dư}@> <@\KCs{phân}@> <@\KCs{vị}@> <@\KCs{ngẫu}@> <@\KCs{nhiên}@> <@\KCs{hóa}@> cho NB:
+    scipy nbinom(n = kappa, p = kappa/(kappa + mu)) <@\KCn{có}@> <@\KCn{kỳ}@> <@\KCn{vọng}@> mu."""
+    p = kappa / (kappa + mu)
+    lo, hi = stats.nbinom.cdf(y - 1, kappa, p), stats.nbinom.cdf(y, kappa, p)
+    u = rng.uniform(lo, hi)
+    return stats.norm.ppf(np.clip(u, 1e-12, 1 - 1e-12)), u
+\end{lstlisting}
+
+\KCphan{Kết quả}
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{5cm}C{2.6cm}C{2.6cm}C{3cm}@{}}
+\toprule
+Đại lượng & Poisson & NB & Khi mô hình đúng\\
+\midrule
+độ lệch chuẩn của $r^Q$ & 1.62 & 0.98 & 1\\
+$p$ của kiểm định KS cho $U$ & $1.1\times 10^{-5}$ & 0.71 & không nhỏ\\
+số cửa hàng có $|r^P|>3$ & 16 & 2 & ít\\
+\midrule
+Đánh giá & Không đạt & Đạt & \\
+\bottomrule
+\end{tabular}
+\end{center}
+Khoảng cách Cook lớn nhất của NB là 0.11; bỏ cửa hàng đó, $\hat\beta_1$ đổi từ 0.663
+thành 0.620.
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Đồ thị Q--Q:} dưới Poisson, Q--Q dốc và cong (Hình~\ref{dem:fig:B3}, phải), tức đuôi phân phối nặng hơn Poisson cho
+phép; dưới NB các điểm nằm trên đường $y=x$.
+\item \textbf{Quan sát ảnh hưởng:} không có cửa hàng ảnh hưởng mạnh: khoảng cách Cook lớn nhất là 0.11,
+xa ngưỡng 1 thường dùng; bỏ cửa hàng đó, $\hat\beta_1$ thay đổi khoảng
+0.4 lần SE và vẫn gần giá trị thật 0.6.
+\item \textbf{Yếu tố ngẫu nhiên:} vì $r^Q$ có yếu tố ngẫu nhiên, con số thay đổi nhẹ theo hạt giống (bài giảng báo 1.66 và 1.03 với
+một lần ngẫu nhiên hóa khác) nhưng kết luận không đổi.
+\item \textbf{Giới hạn của kiểm định KS:} vì $F_i$ dùng tham số ước lượng, $p$ của kiểm định KS chỉ mang tính tham khảo: kiểm định trở
+nên bảo thủ, tức khó bác bỏ hơn; với Poisson, $p$ vẫn rất nhỏ nên kết luận bác bỏ là chắc chắn.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Lý thuyết được xác nhận: dưới NB, $r^Q$ có độ lệch chuẩn gần 1 và đồ thị Q--Q nằm trên đường $y=x$; dưới Poisson thì không. NB
+đạt các chẩn đoán, Poisson không đạt.
+
+%% ----------------------------------------------------------------------------
+\needspace{9\baselineskip}
+\subsection{Kiểm chứng bằng mô phỏng}
+\label{dem:sec:B6}
+
+\KCphan{Lý thuyết cần kiểm chứng}
+\begin{itemize}
+\item \textbf{Tính nhất quán:} khi mô hình kỳ vọng đúng, $\hat\beta$ của Poisson vẫn nhất quán dù có quá phân tán, vì phương trình
+điểm $\sum(y_i-\mu_i)x_i=0$ có kỳ vọng bằng 0 tại $\beta$ thật mà không cần giả thiết về phương sai.
+\item \textbf{Độ bao phủ:} KTC 95\% dựa trên xấp xỉ chuẩn chỉ chứa giá trị thật khoảng 95\% số lần khi SE đúng; dưới quá phân tán,
+SE Poisson phải nhân $\sqrt\phi$.
+\item Các khẳng định về ``số lần'' này chỉ kiểm chứng được bằng lặp lại nhiều bộ dữ liệu.
+\end{itemize}
+
+\KCphan{Phương pháp thực hiện}
+\begin{enumerate}
+\item \textbf{Hai kịch bản:} sinh 1000 bộ dữ liệu theo cơ chế của (iii) (kịch bản A, quá phân tán) và 1000 bộ theo Poisson đúng
+(kịch bản B), mỗi bộ 200 cửa hàng, cùng $\beta_0=1.5$, $\beta_1=0.6$.
+\item \textbf{Bốn cách tính KTC:} với mỗi bộ, tính KTC 95\% của $\beta_1$ theo Poisson, tựa Poisson, sandwich và NB.
+\item \textbf{Ghi kết quả:} tỷ lệ KTC chứa giá trị thật 0.6, trung bình và độ lệch chuẩn thực nghiệm của các $\hat\beta$. Với 1000 lần lặp, mỗi
+tỷ lệ có sai số mô phỏng khoảng $\pm1.4$ điểm phần trăm (mức tin cậy 95\%).
+\end{enumerate}
+
+\KCphan{Mã lệnh Python}
+\begin{lstlisting}[style=kcpy,firstnumber=811]
+xs = rng_mc.uniform(-1, 1, n)
+mus = np.exp(1.5 + 0.6 * xs)                          # <@\KCc{kỳ}@> <@\KCc{vọng}@> <@\KCc{thật}@>
+if scenario == "A":                                   # A: <@\KCc{quá}@> <@\KCc{phân}@> <@\KCc{tán}@> <@\KCc{như}@> (iii)
+    ys = rng_mc.poisson(rng_mc.gamma(2.0, mus / 2.0))
+else:                                                 # B: Poisson <@\KCc{đúng}@>
+    ys = rng_mc.poisson(mus)
+\end{lstlisting}
+\begin{lstlisting}[style=kcpy,firstnumber=818,basicstyle=\ttfamily\scriptsize]
+    Xs = np.column_stack([np.ones(n), xs])
+    fp = fit_poisson(ys, Xs)
+    phi = fp["X2"] / fp["df"]
+    fn = fit_negbin(ys, Xs)
+    return dict(b1_p=fp["beta"][1], se_p=fp["se"][1], se_q=fp["se"][1] * np.sqrt(phi),
+                se_s=np.sqrt(sandwich_cov_poisson(fp)[1, 1]),
+                b1_nb=fn["beta"][1], se_nb=fn["se"][1], b0_nb=fn["beta"][0], se0_nb=fn["se"][0])
+
+
+rng_mc = np.random.default_rng(SEED_MC)
+mc = {s: pd.DataFrame([one_replicate(rng_mc, s) for _ in range(N_MC)]) for s in "AB"}
+covers = lambda est, se, t: float(np.mean(np.abs(est - t) <= Z975 * se))
+mc_rows = {}
+for s, d in mc.items():
+    mc_rows[s] = {"bao <@\KCs{phủ}@> b1 Poisson": covers(d.b1_p, d.se_p, 0.6),
+                  "bao <@\KCs{phủ}@> b1 <@\KCs{tựa}@>": covers(d.b1_p, d.se_q, 0.6),
+                  "bao <@\KCs{phủ}@> b1 sandwich": covers(d.b1_p, d.se_s, 0.6),
+                  "bao <@\KCs{phủ}@> b1 NB": covers(d.b1_nb, d.se_nb, 0.6),
+                  "E(b1) Poisson": d.b1_p.mean(), "SD <@\KCs{thực}@> <@\KCs{nghiệm}@> b1 (Poisson)": d.b1_p.std(ddof=1),
+                  "TB SE Poisson": d.se_p.mean(), "E(b0) NB": d.b0_nb.mean(),
+                  "SD <@\KCs{thực}@> <@\KCs{nghiệm}@> b0 (NB)": d.b0_nb.std(ddof=1),
+                  "bao <@\KCs{phủ}@> b0 NB": covers(d.b0_nb, d.se0_nb, 1.5)}
+mc_tab = pd.DataFrame(mc_rows)
+print(mc_tab.round(4).to_string())
+mc_tab.to_csv(DIR_RES / "bang6_mo_phong_do_bao_phu.csv", encoding="utf-8-sig")
+R["B7"] = mc_rows
+\end{lstlisting}
+
+\KCphan{Kết quả}
+Tỷ lệ bao phủ ở Bảng~\ref{dem:tab:B6}.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Tỷ lệ KTC 95\% của $\beta_1$ chứa giá trị thật (1000 lần lặp mỗi kịch bản)}
+\label{dem:tab:B6}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Kịch bản & Poisson & tựa Poisson & sandwich & nhị thức âm\\
+\midrule
+A: quá phân tán ($\kappa=2$) & 72.2\% & 94.7\% & 94.3\% & 94.8\%\\
+B: Poisson đúng & 95.5\% & 95.7\% & 95.4\% & 95.9\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Đối chiếu với lý thuyết:
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{6.2cm}C{3.4cm}C{2.6cm}C{1.6cm}@{}}
+\toprule
+Đại lượng & Tính được & Lý thuyết & Đánh giá\\
+\midrule
+trung bình $\hat\beta_1$ của Poisson (A) & 0.595 & 0.6 & Đạt\\
+độ lệch chuẩn thực nghiệm của $\hat\beta_1$ và SE Poisson trung bình (A) & 0.108 và 0.059 & SE Poisson quá nhỏ & Đạt\\
+độ bao phủ của Poisson (A) & 72.2\% & dưới 95\% & Đạt\\
+độ bao phủ của ba cách hiệu chỉnh (A) & từ 94.3\% đến 94.8\% & $95\%\pm1.4$ & Đạt\\
+độ bao phủ của cả bốn cách (B) & từ 95.4\% đến 95.9\% & $95\%\pm1.4$ & Đạt\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\KCphan{Phân tích và diễn giải}
+\begin{itemize}
+\item \textbf{Ước lượng đúng, độ bất định sai:} trong kịch bản A, $\hat\beta_1$ của Poisson vẫn đúng về trung bình, nhưng SE trung bình chỉ bằng
+khoảng một nửa độ lệch chuẩn thực nghiệm của $\hat\beta_1$ qua 1000 lần lặp, nên KTC ``95\%'' thực tế chỉ chứa giá trị thật 72\% số
+lần.
+\item \textbf{Hiệu chỉnh có tác dụng và không gây hại:} tựa Poisson, sandwich và NB đưa tỷ lệ này về gần 95\%. Khi Poisson đúng (B),
+cả bốn cách đều cho độ bao phủ gần 95\%, nghĩa là việc hiệu chỉnh không gây thiệt hại.
+\item \textbf{Giải thích hệ số chặn của dữ liệu (iii):} $\hat\beta_0^{\text{NB}}=1.297$ thấp hơn trung bình của
+$\hat\beta_0$ qua 1000 lần lặp khoảng
+3.5 độ lệch chuẩn, vì tổng mức khiếu nại
+thật của mẫu này thấp (Mục~\ref{dem:sec:data3}). Đây là một mẫu hiếm chứ không phải lỗi phương pháp: qua 1000 lần lặp, KTC của NB
+chứa 1.5 ở 96.4\% số lần.
+\end{itemize}
+
+\KCphan{Nhận xét và kết luận}
+Mô phỏng xác nhận cả hai khẳng định: $\hat\beta$ của Poisson vẫn đúng về trung bình dưới quá phân tán, và KTC chỉ đạt độ bao phủ
+95\% khi SE được hiệu chỉnh. Khác biệt duy nhất so với giá trị thật (hệ số chặn của mẫu (iii)) được giải thích bởi biến động lấy mẫu.
+
+%% ============================================================================
+\section{Đối chiếu hai bài toán số đếm}
+\label{dem:sec:C}
+
+Bảng~\ref{dem:tab:C} tóm tắt khác biệt giữa hai bài toán.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{So sánh dữ liệu (ii) và (iii)}
+\label{dem:tab:C}
+\begin{tabular}{@{}p{3.4cm}p{5.6cm}p{5.6cm}@{}}
+\toprule
+Khía cạnh & (ii) Bồi thường bảo hiểm & (iii) Khiếu nại cửa hàng\\
+\midrule
+Dữ liệu & 4 ô đã gộp, 1 bậc tự do phần dư & 200 cửa hàng, 198 bậc tự do\\
+Mức phơi nhiễm & khác nhau (200 đến 1200 năm-hợp đồng), bắt buộc có số hạng bù & như nhau (1 tuần), không cần số hạng bù\\
+Cỡ số đếm & lớn (24 đến 90) & nhỏ (0 đến 25), 12.5\% số 0\\
+Độ phân tán & $\hat\phi=0.15$, không đủ bậc tự do để kết luận & $\hat\phi=3.12$, quá phân tán rõ\\
+Kiểm định $D\approx\chi^2$ & hợp lệ (số đếm kỳ vọng lớn) & không dùng được (số đếm nhỏ, nhiều số 0)\\
+Tổng biên & thỏa chính xác & thỏa với Poisson, không thỏa với NB\\
+Mô hình cuối & Poisson có số hạng bù $\log t$ & nhị thức âm, $\hat\kappa=1.97$\\
+Sai lầm cần tránh & bỏ số hạng bù (đảo chiều hiệu ứng tuổi) & bỏ qua quá phân tán (KTC 95\% chỉ đúng 72\%)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Hai bài toán dùng cùng mô hình kỳ vọng log-tuyến tính nhưng khác ở hai điểm:
+\begin{itemize}
+\item \textbf{Mức phơi nhiễm:} ở (ii) câu hỏi là tỷ suất nên số hạng bù quyết định cả chiều của kết luận; ở (iii) mức phơi nhiễm như
+nhau nên được gộp vào hệ số chặn.
+\item \textbf{Khả năng phát hiện quá phân tán:} (iii) có nhiều bậc tự do và kỳ vọng mỗi cửa hàng khoảng 4, nên tính không đồng nhất
+thể hiện rõ ($\hat\phi\approx1+\bar\mu/\kappa\approx3$). Ở (ii), việc gộp dữ liệu vừa làm mất bậc tự do vừa làm loãng tính không đồng
+nhất: giả sử mỗi năm-hợp đồng có tỷ suất riêng độc lập, trung bình 0.084 yêu cầu và không đồng nhất như (iii)
+($\kappa=2$), thì theo \eqref{dem:eq:mix} tỷ số phương sai/kỳ vọng của một ô chỉ khoảng
+$1+0.084/2=1.04$.
+\end{itemize}
+Vì vậy không thấy quá phân tán ở (ii) chưa có nghĩa là các hợp đồng đồng nhất. Nếu có dữ liệu theo từng hợp đồng (hàng nghìn bậc tự
+do), tính không đồng nhất sẽ dễ phát hiện hơn nhiều; khi đó NB mô tả trực tiếp mức rủi ro riêng không quan sát được của từng tài xế.
+
+\KCphan{Ý nghĩa thực tiễn}
+\begin{itemize}
+\item \textbf{Định phí bảo hiểm \cite{dem:oj10}:} các RR của dữ liệu (ii) là hệ số phí tương đối, tức mức phí của mỗi nhóm so với nhóm
+cơ sở khi phí tỷ lệ với tần suất yêu cầu: lớn tuổi đô thị 1.43, trẻ nông thôn 2.21,
+trẻ đô thị 3.16. Nhờ tính chất tổng biên (Mục~\ref{dem:sec:A2}), tổng số yêu cầu kỳ vọng theo biểu phí đúng
+bằng 218.
+\item \textbf{Chuẩn bị nhân lực xử lý khiếu nại:} với dữ liệu (iii), nếu cần chuẩn bị đủ cho 99\% số tuần, tức theo phân vị 99\% của
+tổng số khiếu nại trong một tuần của cả 200 cửa hàng, thì Poisson cho 855 còn NB cho
+914. Nếu dùng mức của Poisson, xác suất số khiếu nại vượt mức đã chuẩn bị là
+10\% thay vì 1\% (các phân vị tính từ mô hình đã khớp, chưa gồm độ bất định của ước lượng).
+\end{itemize}
+
+%% ============================================================================
+%% Mục 4.6: So sánh và thảo luận (phần dữ liệu đếm)
+%% ============================================================================
+\section{Thảo luận}
+\label{dem:sec:46}
+\begin{itemize}
+\item \textbf{Mức độ phù hợp với lý thuyết:} các đẳng thức đại số (Poisson thuộc họ mũ, hàm điểm và Hessian, tổng biên, nghiệm dạng
+đóng, IRLS hội tụ tới nghiệm của phương trình điểm, tựa Poisson giữ nguyên $\hat\beta$) đúng đến sai số làm tròn; các kết quả số của
+bài giảng cho hai bộ dữ liệu được tái lập (trừ độ lệch chuẩn của phần dư phân vị, vốn phụ thuộc lần ngẫu nhiên hóa); hỗn hợp Poisson--gamma, phân phối của phần dư phân vị và độ bao phủ của KTC được xác nhận
+bằng mô phỏng.
+\item \textbf{Giả thiết:} các giả thiết được đáp ứng là kỳ vọng log-tuyến tính không tương tác và xấp xỉ mẫu lớn ở (ii), kỳ vọng
+log-tuyến tính và phương sai dạng NB ở (iii). Giả thiết phương sai Poisson ở (iii) không được đáp ứng. Độ phân tán ở (ii) chưa kiểm
+tra được đầy đủ vì chỉ có 4 ô và 1 bậc tự do; hệ số 1 của số hạng bù được cố định theo ý nghĩa của mức phơi nhiễm chứ không ước
+lượng từ dữ liệu.
+\item \textbf{Ảnh hưởng của đặc điểm dữ liệu:} mức phơi nhiễm không đều làm số hạng bù trở nên bắt buộc; số bậc tự do và cỡ số đếm
+quyết định khả năng phát hiện quá phân tán.
+\item \textbf{Hạn chế:} dữ liệu (ii) quá nhỏ để chẩn đoán; tổng mức khiếu nại thật của mẫu (iii) thấp bất thường nên KTC của hệ số chặn
+không chứa giá trị thật; phần dư phân vị phụ thuộc lần ngẫu nhiên hóa; tựa Poisson chỉ dùng một $\phi$ chung cho mọi mức $\mu$.
+\end{itemize}
+
+%% ============================================================================
+%% Mục 4.7: Kết luận (phần dữ liệu đếm)
+%% ============================================================================
+\section{Kết luận}
+\label{dem:sec:47}
+\begin{itemize}
+\item Hồi quy Poisson có số hạng bù cho RR của tài xế trẻ 2.21 và của đô thị 1.43, trùng với
+giá trị tham chiếu; bỏ số hạng bù làm đảo chiều kết luận mà kiểm định độ phù hợp không phát hiện được.
+\item Dữ liệu khiếu nại quá phân tán ($\hat\phi=3.12$); SE của Poisson quá nhỏ nên KTC 95\% chỉ đúng khoảng
+72\%; tựa Poisson, sandwich và NB khắc phục được, trong đó NB phù hợp nhất (AIC
+959.3 so với 1137.8).
+\item Tính chất tổng biên chỉ được bảo đảm với liên kết chính tắc (liên kết log đối với Poisson); với NB dùng liên kết log, tính
+chất này không còn đúng.
+\item Khác biệt giữa hai bài toán đến từ mức phơi nhiễm và từ số bậc tự do: (ii) cần số hạng bù nhưng không đủ dữ liệu để đánh giá độ
+phân tán, còn (iii) không cần số hạng bù nhưng bắt buộc phải xử lý quá phân tán.
+\end{itemize}
+
+%% ============================================================================
+%% Nguồn dữ liệu, mã nguồn và tài liệu tham khảo
+%% ============================================================================
+\section{Nguồn dữ liệu và mã nguồn}
+\label{dem:sec:data-sources}
+\begin{itemize}
+\item (ii) Yêu cầu bồi thường bảo hiểm: dữ liệu minh họa trong bài giảng Bài 7 của học phần \cite{dem:bg7}; toàn bộ số liệu gốc ở
+Bảng~\ref{dem:tab:data2}. Bản gốc và bản đã xử lý: \texttt{insurance\_claims\_raw.csv}, \texttt{insurance\_claims\_processed.csv}.
+\item (iii) Số khiếu nại mô phỏng: sinh theo thiết kế trong bài giảng Bài 7 \cite{dem:bg7} bằng \texttt{numpy} với hạt giống 7; mã sinh
+dữ liệu nằm trong tệp \texttt{bai7\_count\_models.py}. Dữ liệu dùng để khớp mô hình: \texttt{complaints\_simulated.csv}; bản kèm giá
+trị thật $\mu_i$, $\Lambda_i$: \texttt{complaints\_simulated\_with\_latent\_truth.csv}.
+\item Mã nguồn (\texttt{.py} và \texttt{.ipynb}), dữ liệu, toàn bộ bảng và hình: \url{https://github.com/minchi509/BAI7_DEM}. Mọi thủ tục
+ngẫu nhiên có hạt giống cố định, nên chạy lại cho đúng các con số trong báo cáo.
+\end{itemize}
+
+\renewcommand{\refname}{Tài liệu tham khảo}
+\begin{thebibliography}{9}
+\bibitem{dem:bg7} D. Nguyen (2026). \emph{AS3179 Mô hình thống kê, Bài 7: Mô hình tuyến tính tổng quát} (bài giảng).
+Khoa Khoa học Ứng dụng, Trường Đại học Bách khoa, Đại học Quốc gia Thành phố Hồ Chí Minh.
+\bibitem{dem:nw72} J. A. Nelder, R. W. M. Wedderburn (1972). Generalized linear models. \emph{Journal of the Royal Statistical
+Society A}, 135(3), 370--384.
+\bibitem{dem:wed74} R. W. M. Wedderburn (1974). Quasi-likelihood functions, generalized linear models, and the Gauss--Newton method.
+\emph{Biometrika}, 61(3), 439--447.
+\bibitem{dem:ct13} A. C. Cameron, P. K. Trivedi (2013). \emph{Regression Analysis of Count Data}, 2nd ed. Cambridge University Press.
+\bibitem{dem:ds96} P. K. Dunn, G. K. Smyth (1996). Randomized quantile residuals. \emph{Journal of Computational and Graphical
+Statistics}, 5(3), 236--244.
+\bibitem{dem:sl87} S. G. Self, K.-Y. Liang (1987). Asymptotic properties of maximum likelihood estimators and likelihood ratio tests
+under nonstandard conditions. \emph{Journal of the American Statistical Association}, 82(398), 605--610.
+\bibitem{dem:white80} H. White (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for
+heteroskedasticity. \emph{Econometrica}, 48(4), 817--838.
+\bibitem{dem:oj10} E. Ohlsson, B. Johansson (2010). \emph{Non-Life Insurance Pricing with Generalized Linear Models}. Springer.
+\end{thebibliography}
+
+\end{document}
